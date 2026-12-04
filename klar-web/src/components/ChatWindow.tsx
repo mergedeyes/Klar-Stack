@@ -21,6 +21,10 @@ interface ChatWindowProps {
   receiverId: string | null;
   receiverUsername: string | null;
   receiverAvatar: string | null;
+  /** True while the other participant is suspended: the history stays
+   * readable, but their name and picture are hidden and they take no new
+   * messages until the suspension ends. */
+  receiverUnavailable?: boolean;
   /** Called right after a message is successfully sent, so the parent
    * (the conversation list in /chats) can update that conversation's
    * preview text instantly instead of waiting for a refetch. */
@@ -59,12 +63,14 @@ function ReactionPicker({ align, onPick }: { align: "left" | "right"; onPick: (e
   );
 }
 
-export default function ChatWindow({ conversationId, receiverId, receiverUsername, receiverAvatar, onMessageSent, onBack }: ChatWindowProps) {
+export default function ChatWindow({ conversationId, receiverId, receiverUsername, receiverAvatar, receiverUnavailable = false, onMessageSent, onBack }: ChatWindowProps) {
   const t = useTranslations("chats");
   const tc = useTranslations("common");
   const tp = useTranslations("post");
   const receiverDeleted = receiverId === null;
-  const displayName = receiverUsername ?? t("deletedUser");
+  // Deleted or suspended: no profile to link to and nobody to write to.
+  const receiverGone = receiverDeleted || receiverUnavailable;
+  const displayName = receiverUsername ?? (receiverUnavailable ? t("unavailableUser") : t("deletedUser"));
   const { user } = useAuth();
   const { lastMessageEvent, refreshChatUnreadCount, resyncedAt } = useNotifications();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -221,11 +227,11 @@ return (
               {receiverAvatar ? (
                 <Image src={getMediaUrl(receiverAvatar)} alt={displayName} fill className="object-cover" unoptimized />
               ) : (
-                <span className="font-bold text-muted-foreground">{receiverDeleted ? "?" : displayName.charAt(0).toUpperCase()}</span>
+                <span className="font-bold text-muted-foreground">{receiverGone ? "?" : displayName.charAt(0).toUpperCase()}</span>
               )}
             </div>
             <div>
-              <span className={`font-semibold ${receiverDeleted ? "italic text-muted-foreground" : ""}`}>{displayName}</span>
+              <span className={`font-semibold ${receiverGone ? "italic text-muted-foreground" : ""}`}>{displayName}</span>
             </div>
           </>
         );
@@ -237,7 +243,7 @@ return (
                 <ArrowLeft size={20} />
               </Button>
             )}
-            {receiverDeleted ? (
+            {receiverGone ? (
               <div className={headerClass}>{headerContent}</div>
             ) : (
               <Link href={`/users/${receiverUsername}`} className={`${headerClass} hover:bg-muted/40 transition-colors`}>
@@ -348,9 +354,9 @@ return (
       </div>
 
       {/* Input Area (replaced by a notice when the other account is gone) */}
-      {receiverDeleted ? (
+      {receiverGone ? (
         <div className="flex-none p-4 border-t bg-muted/10 text-center text-sm text-muted-foreground">
-          {t("cantReply")}
+          {receiverDeleted ? t("cantReply") : t("cantReplyUnavailable")}
         </div>
       ) : (
       <div className="flex-none p-3 border-t bg-muted/10">

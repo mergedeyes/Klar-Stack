@@ -39,7 +39,7 @@ function previewText(
   if (!conv.last_activity_kind) return conv.other_user_id ? t("newChat") : t("accountDeleted");
 
   const actorIsMe = conv.last_activity_actor_id === currentUserId;
-  const other = conv.other_username ?? t("deletedUser");
+  const other = partnerName(conv, t);
   const text = conv.last_activity_text ?? "";
 
   if (conv.last_activity_kind === "reaction") {
@@ -53,6 +53,13 @@ function previewText(
   }
 
   return actorIsMe ? t("previewMine", { text }) : text;
+}
+
+/** The other participant's name, or a placeholder when their account was
+ * deleted or is suspended (a suspended account looks like it doesn't
+ * exist, so the placeholder doesn't say why). */
+function partnerName(conv: Conversation, t: ReturnType<typeof useTranslations<"chats">>): string {
+  return conv.other_username ?? (conv.other_unavailable ? t("unavailableUser") : t("deletedUser"));
 }
 
 /** Mark a conversation read, then refresh the shared unread-count badge --
@@ -84,6 +91,8 @@ function UnifiedChatsPageContent() {
     uid: string | null;
     un: string | null;
     av: string | null;
+    // true while the other participant is suspended
+    unavailable?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -103,7 +112,8 @@ function UnifiedChatsPageContent() {
             id: existing?.id,
             uid: queryUid,
             un: queryUn,
-            av: queryAv || null
+            av: queryAv || null,
+            unavailable: existing?.other_unavailable,
           });
           // Coming from a profile link straight into an existing
           // conversation counts as opening it too.
@@ -139,7 +149,8 @@ function UnifiedChatsPageContent() {
       id: conv.id,
       uid: conv.other_user_id,
       un: conv.other_username,
-      av: conv.other_avatar_url
+      av: conv.other_avatar_url,
+      unavailable: conv.other_unavailable,
     });
     // Opening a conversation clears its unread messages.
     markReadAndRefresh(conv.id, refreshChatUnreadCount);
@@ -241,14 +252,14 @@ return (
                     )}
                   </Link>
                 ) : (
-                  // Deleted account: no profile to link to.
+                  // Deleted or suspended account: no profile to link to.
                   <div className="w-12 h-12 bg-muted border rounded-full flex-shrink-0 mr-4 flex items-center justify-center">
                     <span className="font-bold text-muted-foreground">?</span>
                   </div>
                 )}
                 <div className="flex-1 min-w-0">
                   <h2 className={`font-semibold truncate ${conv.other_username ? "" : "italic text-muted-foreground"}`}>
-                    {conv.other_username ?? t("deletedUser")}
+                    {partnerName(conv, t)}
                   </h2>
                   {/* Darker on the selected row's tinted background, where
                       the muted grey falls under WCAG's 4.5:1. */}
@@ -271,6 +282,7 @@ return (
               receiverId={activeChat.uid}
               receiverUsername={activeChat.un}
               receiverAvatar={activeChat.av}
+              receiverUnavailable={activeChat.unavailable}
               onMessageSent={handleMessageSent}
               onBack={() => setActiveChat(null)}
             />
