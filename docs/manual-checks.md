@@ -70,6 +70,7 @@ loads more as you scroll.
 - [ ] Content hidden by moderation is visible only to its owner, who sees "Hidden — only you can see this post" with a link to Moderation; content removed by moderation is gone for everyone, its owner included
 - [ ] Blocking hides each account's posts from the other's discovery feed, and removes pending follow requests both ways
 - [ ] Blocking hides both accounts from each other's search; the blocked account shows up under Settings → Blocked accounts, where "Unblock" works (and turns into "Block" until the page is reloaded)
+- [ ] After a block, opening the other profile by link or username shows "Profil nicht gefunden" on both sides (posts, follower and following lists too); in Settings → Blocked accounts the row only links to the profile once it's unblocked; others still see both profiles
 - [ ] Settings → "Private account" switches at once and stays after a reload; switching back to public asks first; Edit profile no longer has the switch
 - [ ] Settings → Your activity lists liked posts (newest like first; unliking one in the opened post takes it off the grid) and own comments with their post; deleting a comment there removes it from the post too; a post that's become out of reach (blocked, private and not followed, removed) isn't listed
 - [ ] Other users' email addresses never appear in any response (check the Network tab on profiles, follower lists, notifications and search)

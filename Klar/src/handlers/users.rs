@@ -136,12 +136,18 @@ pub async fn get_user(
     Path(username): Path<String>,
 ) -> Result<Json<UserPublicResponse>, AppError> {
     // A suspended account's profile is hidden from everyone but itself
-    // (standing.rs); to others it looks like it doesn't exist.
+    // (standing.rs), and a blocked one from both sides; to them it looks
+    // like it doesn't exist.
     let user = sqlx::query_as::<_, UserRow>(
         r#"
         SELECT * FROM users
         WHERE LOWER(username) = LOWER($1)
           AND (id = $2 OR suspended_until IS NULL OR suspended_until <= NOW())
+          -- A block in either direction hides the profile like a missing
+          -- account (the blocker finds it again under Settings -> Blocked).
+          AND NOT EXISTS(SELECT 1 FROM blocks b
+                         WHERE (b.blocker_id = $2 AND b.blocked_id = users.id)
+                            OR (b.blocker_id = users.id AND b.blocked_id = $2))
         "#
     )
     .bind(&username)
