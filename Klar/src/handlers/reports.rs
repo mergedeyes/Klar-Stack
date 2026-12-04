@@ -41,6 +41,7 @@ use crate::errors::AppError;
 use crate::evidence;
 use crate::handlers::auth::AppState;
 use crate::moderation::{self, NewDecision, PendingNotices, Restriction};
+use crate::report_misuse;
 use crate::models::{CreateReportRequest, ReportRow};
 use crate::standing::{self, AuthorityReport};
 use crate::utils::{delete_media, is_admin_email, DbResultExt, ResolveMedia};
@@ -77,9 +78,11 @@ const DAILY_REPORTS: i64 = 30;
 const DAILY_CRITICAL_REPORTS: i64 = 5;
 
 /// A report only restricts content before review (a hide or a warning)
-/// when its reporter's account is verified and at least a day old, and
-/// fewer than three of its CSAM / intimate-image reports were dismissed in
-/// the last 30 days. Otherwise one report from a throwaway account could
+/// when its reporter's account is verified and at least a day old, fewer
+/// than three of its CSAM / intimate-image reports were dismissed as
+/// manifestly unfounded in the last 30 days (a report that was merely
+/// dismissed doesn't count, so good-faith reporters keep the trust), and
+/// its reports aren't suspended (report_misuse.rs). Otherwise one report from a throwaway account could
 /// hide any post and move its files. Such reports still go to the top of
 /// the queue, and urgent ones alert the admins at once (alerts.rs).
 /// ⚖️ Weighed against the harm of CSAM staying visible until review;
@@ -167,8 +170,8 @@ async fn trusted_reporter(conn: &mut PgConnection, user_id: Uuid) -> Result<bool
         r#"
         SELECT u.email_verified AND u.created_at <= NOW() - make_interval(hours => $2)
            AND (SELECT COUNT(*) FROM reports r
-                WHERE r.reporter_id = u.id AND r.reason IN ('csam', 'ncii') AND r.status = 'dismissed'
-                  AND r.outcome = 'no_violation' AND r.reviewed_at > NOW() - INTERVAL '30 days') < $3
+                WHERE r.reporter_id = u.id AND r.reason IN ('csam', 'ncii') AND r.manifestly_unfounded
+                  AND r.reviewed_at > NOW() - INTERVAL '30 days') < $3
         FROM users u WHERE u.id = $1
         "#,
     )
@@ -211,6 +214,11 @@ pub async fn create_report(
             _ => "You can't report your own content",
         }));
     }
+
+    // While the reporter's reports are suspended for misuse, only CSAM and
+    // terrorism reports get through, and those without any automatic
+    // restriction.
+    let reports_suspended = report_misuse::check(&mut tx, report_misuse::Reporter::Account(auth.user_id), &input.reason).await?;
 
     let (today, critical_today) = sqlx::query_as::<_, (i64, i64)>(
         r#"
@@ -265,7 +273,7 @@ pub async fn create_report(
         _ => None,
     };
     if let Some(restriction) = automatic {
-        if trusted_reporter(&mut tx, auth.user_id).await? {
+        if !reports_suspended && trusted_reporter(&mut tx, auth.user_id).await? {
             // An automatic restriction is a decision like any other: its
             // author gets a statement of reasons (DSA Art. 17), marked as
             // automated.
@@ -455,6 +463,11 @@ pub struct QueueReport {
     /// email.
     pub notifier_name: Option<String>,
     pub notifier_email: Option<String>,
+    /// The reporter's manifestly unfounded reports and measures, for
+    /// weighing a dismissal and a measure (Art. 23(3) DSA). None when the
+    /// reporter is unknown (deleted account, anonymous CSAM notice, the
+    /// team's own case).
+    pub reporter_record: Option<report_misuse::Record>,
 }
 
 /// An objection against an automatic restriction that rests on reports in
@@ -711,9 +724,29 @@ pub async fn get_reports(
     .await
     .db_err("Database error")?;
 
+    // One record per reporter, however many of their reports are queued.
+    let mut conn = state.db.acquire().await.db_err("Database error")?;
+    let mut records: std::collections::HashMap<String, report_misuse::Record> = std::collections::HashMap::new();
+
     let now = Utc::now();
     let mut groups: Vec<ReportGroup> = Vec::new();
     for row in rows {
+        let reporter = match (row.reporter_id, row.notifier_email.as_deref()) {
+            (Some(id), _) => Some((format!("u:{id}"), report_misuse::Reporter::Account(id))),
+            (None, Some(email)) => Some((format!("e:{}", email.to_lowercase()), report_misuse::Reporter::Email(email))),
+            _ => None,
+        };
+        let reporter_record = match reporter {
+            Some((key, reporter)) => match records.get(&key) {
+                Some(record) => Some(record.clone()),
+                None => {
+                    let record = report_misuse::record(&mut conn, reporter).await?;
+                    records.insert(key, record.clone());
+                    Some(record)
+                }
+            },
+            None => None,
+        };
         let group = match groups.iter_mut().find(|g| g.target_type == row.target_type && g.target_id == row.target_id) {
             Some(group) => group,
             None => {
@@ -763,6 +796,7 @@ pub async fn get_reports(
             recheck_note: row.recheck_note,
             notifier_name: row.notifier_name,
             notifier_email: row.notifier_email,
+            reporter_record,
         });
     }
     for (target_type, target_id, decision_id, restriction, objection, objected_at) in objections {
@@ -798,6 +832,12 @@ pub struct ReviewNote {
     /// Only for a dismissal: the answer to a pending objection against an
     /// automatic restriction the dismissal lifts. Shown to the author.
     pub objection_response: Option<String>,
+    /// Only for a dismissal: the dismissed reports were manifestly
+    /// unfounded, which counts towards a measure against their reporters
+    /// (report_misuse.rs). Internal; the reporter only ever learns of it
+    /// through a measure's statement.
+    #[serde(default)]
+    pub manifestly_unfounded: bool,
 }
 
 fn checked_note(note: &Option<String>, what: &str) -> Result<(), AppError> {
@@ -880,6 +920,13 @@ pub async fn dismiss_report(
     let mut notices =
         moderation::close_reports(&mut tx, &group.ids, "dismissed", "no_violation", Some(auth.user_id), input.note.as_deref())
             .await?;
+    if input.manifestly_unfounded {
+        sqlx::query("UPDATE reports SET manifestly_unfounded = TRUE WHERE id = ANY($1)")
+            .bind(&group.ids)
+            .execute(&mut *tx)
+            .await
+            .db_err("Database error")?;
+    }
     notices.extend(
         moderation::lift_for_dismissed(
             &mut tx,

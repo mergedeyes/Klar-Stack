@@ -179,14 +179,27 @@ async fn reporters_are_limited_and_only_trusted_ones_hide_content(pool: PgPool) 
     assert_eq!(queue[0]["target_id"], reported.to_string());
     assert_eq!(queue[0]["severity"], "critical");
 
-    // A trusted account whose CSAM reports keep being dismissed loses that.
-    for _ in 0..3 {
-        app.exec(&format!(
-            "INSERT INTO reports (reporter_id, target_type, target_id, reason, status, outcome, reviewed_at)
-             VALUES ('{}', 'post', gen_random_uuid(), 'csam', 'dismissed', 'no_violation', NOW())",
+    // A trusted account whose CSAM reports keep being dismissed as
+    // manifestly unfounded loses that; plain dismissals (good faith, no
+    // violation found) don't count.
+    let dismissed = |unfounded: bool| {
+        format!(
+            // Filed two days ago, so they don't use up today's limit.
+            "INSERT INTO reports (reporter_id, target_type, target_id, reason, status, outcome, created_at, reviewed_at,
+                                  manifestly_unfounded)
+             VALUES ('{}', 'post', gen_random_uuid(), 'csam', 'dismissed', 'no_violation', NOW() - INTERVAL '2 days', NOW(),
+                     {unfounded})",
             trusted.id
-        ))
-        .await;
+        )
+    };
+    for _ in 0..3 {
+        app.exec(&dismissed(false)).await;
+    }
+    let still_trusted = app.upload(&alice, "still trusted").await;
+    report(&trusted, still_trusted, "csam").await.ok();
+    assert_eq!(status(&app, still_trusted).await, "hidden");
+    for _ in 0..3 {
+        app.exec(&dismissed(true)).await;
     }
     let other = app.upload(&alice, "other").await;
     report(&trusted, other, "csam").await.ok();

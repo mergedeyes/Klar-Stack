@@ -423,7 +423,8 @@
       "illegal_goods": "Verkauf von Drogen, Waffen oder anderen illegalen Waren",
       "impersonation": "Sich als jemand anderes ausgeben",
       "other": "Etwas anderes",
-      "copyright": "Urheberrecht oder andere Rechte (Rechte-Meldung)"
+      "copyright": "Urheberrecht oder andere Rechte (Rechte-Meldung)",
+      "report_misuse": "Missbrauch der Meldewege"
     },
     "guidance": {
       "self_harm": "Wenn jemand gerade in Gefahr sein könnte, ruf die <b>112</b> an. Die TelefonSeelsorge ist rund um die Uhr da, kostenlos und anonym – für die betroffene Person und für dich: <b>0800 111 0 111</b>, <b>0800 111 0 222</b> oder <b>116 123</b>, und per Chat auf <link>telefonseelsorge.de</link>.",
@@ -453,7 +454,9 @@
       "flagged": "Mit Warnhinweis angezeigt",
       "warning": "Verwarnung",
       "suspended": "Gesperrt",
-      "banned": "Dauerhaft gesperrt"
+      "banned": "Dauerhaft gesperrt",
+      "reports_warning": "Verwarnt wegen unbegründeter Meldungen",
+      "reports_suspended": "Meldungen ausgesetzt"
     },
     "targets": {
       "post": "Beitrag",

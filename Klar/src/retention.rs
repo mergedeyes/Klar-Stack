@@ -44,6 +44,12 @@ use crate::utils::DbResultExt;
 /// objection window (see handlers/moderation.rs).
 pub const REMOVED_RETENTION_DAYS: i32 = 183;
 
+/// Measures against people who use the public forms without an account
+/// (report_misuse.rs): kept a year after they end, so a repeat after a
+/// suspension can be weighed against it, and an objection or a court case
+/// can still be answered. ⚖️ Pending legal review.
+const NOTIFIER_MEASURE_RETENTION_DAYS: i32 = 365;
+
 pub fn spawn(state: AppState) {
     tokio::spawn(async move {
         loop {
@@ -85,7 +91,7 @@ pub const UNVERIFIED_REMINDER_DAYS: i32 = 7;
 
 /// Records past their retention period; see the module doc.
 pub(crate) async fn delete_expired_records(state: &AppState) {
-    let steps: [(&str, &str, &[i32]); 6] = [
+    let steps: [(&str, &str, &[i32]); 7] = [
         (
             "reports",
             r#"
@@ -133,6 +139,15 @@ pub(crate) async fn delete_expired_records(state: &AppState) {
             &[READ_NOTIFICATION_DAYS, UNREAD_NOTIFICATION_DAYS],
         ),
         ("expired refresh tokens", "DELETE FROM refresh_tokens WHERE expires_at < NOW()", &[]),
+        (
+            "report misuse measures against notifier emails",
+            r#"
+            DELETE FROM notifier_measures
+            WHERE GREATEST(created_at, COALESCE(suspended_until, created_at), COALESCE(lifted_at, created_at))
+                  < NOW() - make_interval(days => $1)
+            "#,
+            &[NOTIFIER_MEASURE_RETENTION_DAYS],
+        ),
         (
             "audit export log entries",
             "DELETE FROM audit_exports WHERE created_at < NOW() - make_interval(days => $1)",

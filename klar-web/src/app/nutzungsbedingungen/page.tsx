@@ -165,12 +165,34 @@ export default function NutzungsbedingungenPage() {
             versehen werden, bis unser Team die Meldung geprüft hat. Das gilt
             für Meldungen von Konten mit bestätigter E-Mail-Adresse, die
             mindestens einen Tag alt sind und deren Meldungen dieser Art nicht
-            wiederholt unbegründet waren; alle anderen Meldungen prüft unser
+            wiederholt offensichtlich unbegründet waren; alle anderen Meldungen prüft unser
             Team, bevor etwas geschieht. Du kannst bis zu 30 Meldungen am Tag
             abgeben, davon bis zu fünf wegen Darstellungen sexuellen
             Missbrauchs oder intimer Aufnahmen, und denselben Inhalt nur einmal
             melden, solange deine Meldung offen ist. Haben wir keinen Verstoß
             festgestellt, kannst du einmal um erneute Prüfung bitten.
+          </p>
+          <p className="mt-2">
+            Die Meldewege dürfen nicht missbraucht werden. Eine Meldung ist
+            offensichtlich unbegründet, wenn sie nichts betrifft, was gegen das
+            Gesetz oder diese Nutzungsbedingungen verstößt, und das ohne nähere
+            Prüfung erkennbar ist. Stuft unser Team innerhalb von 30 Tagen
+            mindestens zwei deiner Meldungen so ein, können wir dich verwarnen.
+            Sind danach weitere Meldungen offensichtlich unbegründet und
+            insgesamt mindestens drei in 30 Tagen, können wir deine Meldungen
+            für 30 Tage nicht mehr bearbeiten. Das gilt ebenso für Meldungen
+            und Rechte-Meldungen über die öffentlichen Formulare, die wir dafür
+            der angegebenen E-Mail-Adresse zuordnen. Meldungen wegen
+            Darstellungen sexuellen Missbrauchs von Minderjährigen oder wegen
+            Terrorismus prüfen wir auch während einer solchen Aussetzung, sie
+            führen dann aber nicht automatisch zu einer Ausblendung oder einem
+            Warnhinweis. Wir entscheiden im Einzelfall und berücksichtigen
+            dabei die Zahl der offensichtlich unbegründeten Meldungen, ihren
+            Anteil an allen deinen Meldungen, die Schwere des Missbrauchs und,
+            soweit erkennbar, die Absicht dahinter. Über eine Verwarnung oder
+            Aussetzung informieren wir dich mit einer Begründung, der du
+            widersprechen kannst. Meldungen in gutem Glauben, bei denen wir
+            keinen Verstoß feststellen, zählen nicht.
           </p>
           <p className="mt-2">
             Wir behalten uns vor, Inhalte, die gegen diese Nutzungsbedingungen

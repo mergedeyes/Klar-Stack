@@ -97,6 +97,28 @@ On the standing page (`/admin/standing/<name>`):
   puts the parts back.
 - **Lift suspension** ends it early.
 
+## Misuse of the reporting channels (`/admin/report-misuse`)
+
+When a report (or a rights claim) was clearly not about anything illegal or
+against the Terms, and that was obvious without looking closely, tick
+**manifestly unfounded** when dismissing or declining it. A report filed in
+good faith that simply found nothing is a plain dismissal and never counts.
+
+The page lists everyone with two such reports in 30 days (accounts, and
+email addresses from the public forms) with the share of all their reports
+and a suggestion. Weigh the number, the share, how grave and how deliberate
+it looks, then decide (Art. 23(3) DSA):
+
+- **Warning**: first, always. The person gets a statement they can object
+  to (accounts in the app, email addresses by email; their objection comes
+  to kontakt@).
+- **Suspend reports for 30 days**: only after a warning and at least one
+  more unfounded report. Their reports are refused, except CSAM and
+  terrorism, which still queue without hiding anything.
+- **End suspension early** takes a note. An accepted objection (accounts:
+  `/admin/moderation`) ends it too. An objection by email: if it's right,
+  end the suspension early and say why in the note.
+
 ## Retention (retention.rs, evidence.rs, standing.rs)
 
 | What | Deleted |

@@ -17,6 +17,8 @@ const RESTRICTION_LABELS: Record<AdminModerationDecision["restriction"], string>
   warning: "Account warning",
   suspended: "Suspended",
   banned: "Suspended permanently",
+  reports_warning: "Warning for unfounded reports",
+  reports_suspended: "Reports suspended",
 };
 
 function DecisionSummary({ d }: { d: AdminModerationDecision }) {

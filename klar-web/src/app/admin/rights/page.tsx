@@ -51,6 +51,8 @@ export default function AdminRightsPage() {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [messages, setMessages] = useState<Record<string, string>>({});
+  // Per claim: decline as manifestly unfounded (counts against the claimant).
+  const [unfounded, setUnfounded] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!authLoading && !user) router.push("/login");
@@ -156,6 +158,18 @@ export default function AdminRightsPage() {
                         rows={2}
                         className={inputClass}
                       />
+                      <label className="flex items-start gap-2 text-xs text-muted-foreground">
+                        <input
+                          type="checkbox"
+                          checked={!!unfounded[c.id]}
+                          onChange={(e) => setUnfounded((prev) => ({ ...prev, [c.id]: e.target.checked }))}
+                          className="mt-0.5"
+                        />
+                        <span>
+                          When declining: manifestly unfounded. Counts towards a warning or a suspension of this email
+                          address&apos;s notices and claims (see Report misuse).
+                        </span>
+                      </label>
                       <div className="flex flex-wrap gap-2">
                         {c.status === "submitted" && (
                           <Button size="sm" variant="outline" disabled={busyId === c.id}
@@ -168,7 +182,7 @@ export default function AdminRightsPage() {
                           Ask for evidence
                         </Button>
                         <Button size="sm" variant="outline" disabled={busyId === c.id || !message.trim()}
-                          onClick={() => act(c, () => adminRightsApi.decline(c.id, message))}>
+                          onClick={() => act(c, () => adminRightsApi.decline(c.id, message, !!unfounded[c.id]))}>
                           Decline
                         </Button>
                         <Button size="sm" variant="destructive" disabled={busyId === c.id || !c.target_exists}

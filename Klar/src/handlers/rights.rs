@@ -29,6 +29,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::report_misuse;
 use crate::auth::{generate_refresh_token, hash_refresh_token, AuthUser, OptionalAuthUser};
 use crate::errors::AppError;
 use crate::handlers::auth::AppState;
@@ -137,6 +138,12 @@ pub async fn create_claim(
     }
     let name = required_text(&input.claimant_name, "Name", SHORT_MAX)?;
     let email = validate_new_email(&input.claimant_email)?;
+    // A claimant whose reports are suspended for misuse is refused, matched
+    // by email address (report_misuse.rs).
+    {
+        let mut conn = state.db.acquire().await.db_err("Database error")?;
+        report_misuse::check(&mut conn, report_misuse::Reporter::Email(&email), "copyright").await?;
+    }
     let organization = optional_text(input.claimant_organization, "Organization", SHORT_MAX)?;
     let represented = optional_text(input.represented_party, "Represented party", SHORT_MAX)?;
     let content_url = required_text(&input.content_url, "Link to the post", URL_MAX)?;
@@ -392,6 +399,16 @@ pub struct MessageRequest {
     pub message: String,
 }
 
+#[derive(Deserialize)]
+pub struct DeclineRequest {
+    /// The reason, sent to the claimant.
+    pub message: String,
+    /// The claim was manifestly unfounded, which counts towards a measure
+    /// against the claimant (report_misuse.rs). Internal.
+    #[serde(default)]
+    pub manifestly_unfounded: bool,
+}
+
 /// POST /admin/rights-claims/:id/request-evidence (admin only) -- asks the
 /// claimant for more (e.g. proof of authorship). They answer on the
 /// status page.
@@ -504,7 +521,7 @@ pub async fn decline_claim(
     State(state): State<AppState>,
     auth: AuthUser,
     Path(claim_id): Path<Uuid>,
-    Json(input): Json<MessageRequest>,
+    Json(input): Json<DeclineRequest>,
 ) -> Result<StatusCode, AppError> {
     require_admin(&state.db, &auth).await?;
     let reason = required_text(&input.message, "Reason", TEXT_MAX)?;
@@ -512,11 +529,16 @@ pub async fn decline_claim(
     let mut tx = state.db.begin().await.db_err("Database error")?;
     let (email, _, _) = lock_open_claim(&mut tx, claim_id).await?;
     sqlx::query(
-        "UPDATE rights_claims SET status = 'declined', decision_reason = $2, decided_at = NOW(), decided_by = $3 WHERE id = $1",
+        r#"
+        UPDATE rights_claims
+        SET status = 'declined', decision_reason = $2, decided_at = NOW(), decided_by = $3, manifestly_unfounded = $4
+        WHERE id = $1
+        "#,
     )
     .bind(claim_id)
     .bind(reason)
     .bind(auth.user_id)
+    .bind(input.manifestly_unfounded)
     .execute(&mut *tx)
     .await
     .db_err("Database error")?;
