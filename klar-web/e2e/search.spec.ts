@@ -39,3 +39,21 @@ test("a block hides both accounts from each other's search", async ({ page, brow
   await other.getByPlaceholder("Search people…").fill(alice.username);
   await expect(other.getByText(`No users found for “${alice.username}”`)).toBeVisible();
 });
+
+test("a blocked profile looks like a missing account from both sides", async ({ page, browser, request }) => {
+  const [alice, bob] = await Promise.all([signUp("blocker"), signUp("blocked")]);
+  await apiCall(request, alice, "POST", `/users/${bob.username}/block`);
+
+  await signIn(page, alice);
+  await page.goto(`/users/${bob.username}`);
+  await expect(page.getByText("Profile not found")).toBeVisible();
+
+  const other = await pageFor(browser, bob);
+  await other.goto(`/users/${alice.username}`);
+  await expect(other.getByText("Profile not found")).toBeVisible();
+
+  // Unblocking brings it back.
+  await apiCall(request, alice, "DELETE", `/users/${bob.username}/block`);
+  await page.reload();
+  await expect(page.getByText(`@${bob.username}`, { exact: true })).toBeVisible();
+});

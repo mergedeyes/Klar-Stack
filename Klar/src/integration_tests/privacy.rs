@@ -26,8 +26,10 @@ async fn other_users_never_see_an_email_address(pool: PgPool) {
     for (viewer, path, shows) in [
         (&carol, "/users/alice", "alice"),
         (&carol, "/users/search?q=ali", "alice"),
-        (&carol, "/users/bob/followers", "alice"),
-        (&carol, "/users/bob/following", "alice"),
+        // Alice's lists, not bob's: bob blocked carol, which hides his
+        // profile from her.
+        (&carol, "/users/alice/followers", "bob"),
+        (&carol, "/users/alice/following", "bob"),
         (&carol, &format!("/posts/{post}") as &str, "bob"),
         // Only a count, no list of who liked.
         (&carol, &format!("/posts/{post}/likes"), "like_count"),

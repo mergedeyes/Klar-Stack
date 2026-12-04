@@ -448,6 +448,11 @@ pub async fn get_user_posts(
         SELECT id, is_private FROM users
         WHERE LOWER(username) = LOWER($1)
           AND (id = $2 OR suspended_until IS NULL OR suspended_until <= NOW())
+          -- A block in either direction hides the profile like a missing
+          -- account (the blocker finds it again under Settings -> Blocked).
+          AND NOT EXISTS(SELECT 1 FROM blocks b
+                         WHERE (b.blocker_id = $2 AND b.blocked_id = users.id)
+                            OR (b.blocker_id = users.id AND b.blocked_id = $2))
         "#
     )
     .bind(&username)

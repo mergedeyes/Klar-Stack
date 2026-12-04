@@ -64,7 +64,7 @@ async fn blocking_ends_follows_both_ways_and_stops_interaction(pool: PgPool) {
 
     app.post(&alice, "/users/bob/block", json!({})).await.ok();
     assert_eq!(stats(&app, &alice, "alice").await, (0, 0, 1));
-    assert_eq!(stats(&app, &alice, "bob").await, (0, 0, 1));
+    assert_eq!(stats(&app, &bob, "bob").await, (0, 0, 1));
     assert!(feed_ids(&app, &bob).await.is_empty());
     assert!(feed_ids(&app, &alice).await.is_empty());
 
@@ -87,6 +87,8 @@ async fn blocking_ends_follows_both_ways_and_stops_interaction(pool: PgPool) {
     // Unblocking doesn't restore the follows.
     app.delete(&alice, "/users/bob/block").await.ok();
     assert_eq!(stats(&app, &alice, "alice").await, (0, 0, 1));
+    app.get(&alice, "/users/bob").await.ok();
+    app.get(&bob, "/users/alice").await.ok();
     app.post(&bob, "/users/alice/follow", json!({})).await.ok();
 }
 
@@ -288,6 +290,17 @@ async fn a_block_hides_both_sides_everywhere_and_ends_follow_requests(pool: PgPo
     assert!(!discovery(&bob).await.contains(&alices), "the blocked one doesn't see the blocker");
     assert!(!discovery(&alice).await.contains(&bobs), "nor the other way round");
     assert!(discovery(&carol).await.contains(&alices));
+    // Each profile looks like a missing account to the other side, with
+    // everything that hangs off it; others still see both.
+    for (viewer, profile) in [(&alice, "bob"), (&bob, "alice")] {
+        for sub in ["", "/posts", "/stats", "/followers", "/following"] {
+            let path = format!("/users/{profile}{sub}");
+            assert_eq!(app.get(viewer, &path).await.status, StatusCode::NOT_FOUND, "GET {path}");
+        }
+    }
+    app.get(&carol, "/users/alice").await.ok();
+    app.get(&carol, "/users/bob/posts").await.ok();
+    app.get(&bob, "/users/bob").await.ok();
     assert_eq!(app.count("SELECT 1 FROM follow_requests").await, 0);
     // A request from before this rule can't be accepted either.
     app.exec(&format!("INSERT INTO follow_requests (requester_id, target_id) VALUES ('{}', '{}')", bob.id, alice.id)).await;
