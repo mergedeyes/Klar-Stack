@@ -1,4 +1,6 @@
-//! Upstash closes idle Redis connections. The ConnectionManager notices
+//! A Redis connection can drop under the backend: a managed provider such
+//! as Upstash closes idle ones, and a restart of the Valkey container
+//! (deploy/valkey) closes all of them. The ConnectionManager notices
 //! only when the next command fails ("broken pipe") and reconnects for the
 //! one after, so after a quiet spell the first command of each kind failed:
 //! a live notification went missing, or the uptime check reported the
