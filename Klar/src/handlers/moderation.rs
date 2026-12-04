@@ -548,6 +548,14 @@ pub async fn resolve_objection(
         if target_type == "user" && moderation::end_suspension(&mut tx, decision_id).await? {
             tracing::info!("Suspension {} ended by accepted objection", decision_id);
         }
+        // So does a suspension of the account's reports. A warning about
+        // them needs nothing more: lifted, it no longer counts
+        // (report_misuse.rs).
+        if restriction == "reports_suspended" {
+            if let Some(user_id) = affected_user_id {
+                crate::report_misuse::end_account_suspension(&mut tx, user_id, Some(decision_id)).await?;
+            }
+        }
         // What was removed from a profile goes back.
         if target_type == "user" && restriction == "removed" {
             if let Some(user_id) = affected_user_id {

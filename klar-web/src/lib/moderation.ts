@@ -18,6 +18,7 @@ export const REASON_LABELS: Record<string, string> = {
   illegal_goods: "Illegal goods (drugs, weapons)",
   extremism: "Extremism or glorifying Nazism/fascism",
   copyright: "Copyright or other rights (rights claim)",
+  report_misuse: "Misuse of the reporting channels",
 };
 
 // Where a report came from (the admin queue).

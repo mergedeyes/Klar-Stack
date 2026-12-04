@@ -17,6 +17,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::report_misuse;
 use crate::alerts::{self, Alert};
 use crate::auth::{generate_refresh_token, hash_refresh_token, OptionalAuthUser};
 use crate::errors::AppError;
@@ -124,6 +125,16 @@ pub async fn create_notice(
     }
 
     let mut tx = state.db.begin().await.db_err("Database error")?;
+    // Notices from someone whose reports are suspended for misuse are
+    // refused, matched by account and by email address; CSAM and terrorism
+    // still get through (report_misuse.rs). Public notices never restrict
+    // anything automatically, so nothing else changes for those.
+    if let Some(user_id) = auth.user_id {
+        report_misuse::check(&mut tx, report_misuse::Reporter::Account(user_id), &input.reason).await?;
+    }
+    if let Some(email) = &email {
+        report_misuse::check(&mut tx, report_misuse::Reporter::Email(email), &input.reason).await?;
+    }
     let not_found = || AppError::not_found("We couldn't find that content on Klar (any more)");
     let (target_type, target_id) = match parse_link(content_url) {
         Some(Linked::Post(post)) => {

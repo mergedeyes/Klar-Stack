@@ -19,6 +19,8 @@ const RESTRICTION_DE: Record<ModerationDecision["restriction"], string> = {
   warning: "Verwarnt",
   suspended: "Vorübergehend gesperrt",
   banned: "Dauerhaft gesperrt",
+  reports_warning: "Verwarnt wegen unbegründeter Meldungen",
+  reports_suspended: "Meldungen vorübergehend ausgesetzt",
 };
 
 const TARGET_DE: Record<ModerationDecision["target_type"], string> = {

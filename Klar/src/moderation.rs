@@ -1115,7 +1115,7 @@ pub async fn lift_suspension(
 /// Notifies the affected user of a statement in the app, and by email when
 /// their address is verified: an unverified one may be a typo, i.e. a
 /// stranger's inbox, and the statement is in the app either way.
-async fn deliver_notice(tx: &mut PgConnection, decision_id: Uuid, user_id: Uuid) -> Result<PendingNotices, AppError> {
+pub(crate) async fn deliver_notice(tx: &mut PgConnection, decision_id: Uuid, user_id: Uuid) -> Result<PendingNotices, AppError> {
     let mut pending = PendingNotices::default();
     pending.events.push(insert_system_notification(tx, user_id, "moderation_decision", Some(decision_id)).await?);
     let email = sqlx::query_scalar::<_, String>("SELECT email FROM users WHERE id = $1 AND email_verified")
@@ -1143,6 +1143,14 @@ pub async fn release_decision(tx: &mut PgConnection, decision_id: Uuid) -> Resul
         Some(Some(user_id)) => Ok((true, deliver_notice(tx, decision_id, user_id).await?)),
         _ => Ok((false, PendingNotices::default())),
     }
+}
+
+/// Points the affected user to a statement whose decision changed (e.g. a
+/// measure lifted early), in the app.
+pub(crate) async fn notify_decision_changed(tx: &mut PgConnection, decision_id: Uuid, user_id: Uuid) -> Result<PendingNotices, AppError> {
+    let mut pending = PendingNotices::default();
+    pending.events.push(insert_system_notification(tx, user_id, "moderation_decision", Some(decision_id)).await?);
+    Ok(pending)
 }
 
 /// Tells the author the outcome of their objection.

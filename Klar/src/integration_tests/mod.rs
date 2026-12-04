@@ -39,6 +39,7 @@ mod official_accounts;
 mod previews;
 mod privacy;
 mod profile_moderation;
+mod report_misuse;
 mod reports;
 mod retention;
 mod rights;

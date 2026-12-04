@@ -418,6 +418,35 @@ impl EmailService {
         self.send(to_email, "Entscheidung zu deiner Meldung bei Klar", &text, &html).await
     }
 
+    /// The statement of a measure against someone who used the public forms
+    /// without an account (report_misuse.rs): they have no statement page,
+    /// so the email is the statement, and their objection comes back to
+    /// kontakt@ (EMAIL_REPLY_TO).
+    pub async fn send_report_misuse_notice(
+        &self,
+        to_email: &str,
+        measure: crate::report_misuse::Measure,
+        statement: &str,
+    ) -> Result<(), EmailError> {
+        let subject = match measure {
+            crate::report_misuse::Measure::Warning => "Verwarnung wegen unbegründeter Meldungen bei Klar",
+            crate::report_misuse::Measure::Suspension => "Deine Meldungen bei Klar werden vorübergehend nicht bearbeitet",
+        };
+        let url = format!("{}/nutzungsbedingungen", self.base_url);
+        let note = format!(
+            "Rechtsgrundlage: {}. Bist du mit dieser Entscheidung nicht einverstanden, antworte innerhalb von sechs \
+             Monaten auf diese E-Mail oder schreib an kontakt@klarsocial.eu; ein Mitglied unseres Teams prüft deinen \
+             Widerspruch. Dir stehen außerdem eine außergerichtliche Streitbeilegung (Art. 21 DSA) und der Rechtsweg offen.",
+            crate::report_misuse::GROUND
+        );
+        let text = format!("{}\n\n{}\n\n{}\n\n{}", subject, statement, note, url);
+        // The statement holds the admin's own words: escaped, with its
+        // paragraphs kept.
+        let body = escape_html(statement).replace("\n\n", "<br><br>");
+        let html = render_html_email(subject, &body, "Nutzungsbedingungen ansehen", &url, &escape_html(&note));
+        self.send(to_email, subject, &text, &html).await
+    }
+
     /// A week before an account that never verified its email address is
     /// deleted: a fresh verification link, and the date.
     pub async fn send_verification_reminder(

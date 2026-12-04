@@ -307,6 +307,10 @@ const CATALOG: &[(&str, &str)] = &[
     ),
     ("You already have a report on this waiting for review.", "Du hast dazu schon eine Meldung, die auf Prüfung wartet."),
     (
+        "Your reports are suspended until {} because several of them were manifestly unfounded. Reports of child sexual abuse material or terrorism still reach us.",
+        "Deine Meldungen werden bis {} nicht bearbeitet, weil mehrere davon offensichtlich unbegründet waren. Meldungen wegen Darstellungen sexuellen Missbrauchs von Minderjährigen oder wegen Terrorismus erreichen uns weiterhin.",
+    ),
+    (
         "Your account is suspended until {}. You can still read, object to the decision, export your data or delete your account.",
         "Dein Konto ist bis {} gesperrt. Du kannst weiterhin lesen, der Entscheidung widersprechen, deine Daten exportieren oder dein Konto löschen.",
     ),
