@@ -23,6 +23,13 @@ const nextConfig: NextConfig = {
       },
     ],
   },
+  // `next dev` prints a line for every request by default; with the
+  // backend and MailHog in the same terminal (npm run dev) that buries the
+  // warnings and errors. Only affects development: production never logs
+  // requests.
+  logging: {
+    incomingRequests: false,
+  },
   poweredByHeader: false, // kills X-Powered-By (10037)
   async headers() {
     return [

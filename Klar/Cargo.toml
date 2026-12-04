@@ -23,7 +23,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Logging
 tracing = "0.1"
-tracing-subscriber = "0.3"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # UUIDs for user IDs etc
 uuid = { version = "1", features = ["v4", "serde"] }
 # Timestamps
@@ -40,7 +40,6 @@ argon2 = "0.5"
 # build); we only use HS256 (HMAC), so it's all that's needed here.
 jsonwebtoken = { version = "10", features = ["rust_crypto"] }
 # Need this for axum header extraction
-axum-extra = { version = "0.10", features = ["typed-header"] }
 # Image processing — resize, format conversion, EXIF stripping (by re-encoding)
 image = "0.25"
 # Secure random token generation for email verification & password reset

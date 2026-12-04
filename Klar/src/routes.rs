@@ -59,13 +59,15 @@ impl<B> MakeSpan<B> for PathOnlyMakeSpan {
     }
 }
 
-/// Build the request/response tracing layer. Logs every request — method,
-/// path, status code, and latency — at INFO, so failures are always visible
-/// in the server console even for handlers that don't call tracing:: themselves.
+/// Build the request/response tracing layer. Every request (method, path,
+/// status code and latency) is logged at DEBUG, so it only shows with
+/// RUST_LOG=debug (see main.rs log_filter); a 5xx is logged at ERROR, so
+/// server failures are always visible even for handlers that don't call
+/// tracing:: themselves.
 fn build_trace_layer() -> TraceLayer<SharedClassifier<ServerErrorsAsFailures>, PathOnlyMakeSpan> {
     TraceLayer::new_for_http()
         .make_span_with(PathOnlyMakeSpan)
-        .on_response(DefaultOnResponse::new().level(Level::INFO).latency_unit(tower_http::LatencyUnit::Millis))
+        .on_response(DefaultOnResponse::new().level(Level::DEBUG).latency_unit(tower_http::LatencyUnit::Millis))
         .on_failure(DefaultOnFailure::new().level(Level::ERROR))
 }
 
