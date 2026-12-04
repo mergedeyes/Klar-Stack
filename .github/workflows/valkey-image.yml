@@ -1,0 +1,56 @@
+name: Build and deploy valkey image
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "deploy/valkey/**"
+      - ".github/workflows/valkey-image.yml"
+  # For re-running the deploy once the container exists on Bunny (the very
+  # first run builds the image before there's a container to update).
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+# A newer push to main supersedes a running deploy of the same component:
+# its image would be replaced moments later anyway, and two runs racing
+# could leave the older image live if it happened to finish last.
+concurrency:
+  group: deploy-valkey
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: docker login
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: docker build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: ./deploy/valkey
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository_owner }}/klar-valkey:${{ github.sha }}
+            ghcr.io/${{ github.repository_owner }}/klar-valkey:latest
+
+      # Restarting Valkey drops the open pub/sub connections; the backend
+      # reconnects within seconds (main.rs), and open streams catch up on
+      # their next resync.
+      - name: Update container image on Magic Containers
+        if: vars.APP_ID != ''
+        uses: BunnyWay/actions/container-update-image@4b22fe0b319386b3913117daf97729409dd0a6ef # main as of 2026-09-29
+        with:
+          app_id: ${{ vars.APP_ID }}
+          api_key: ${{ secrets.BUNNYNET_API_KEY }}
+          container: redis
+          image_tag: "${{ github.sha }}"

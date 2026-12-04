@@ -47,8 +47,8 @@ async fn a_dropped_redis_connection_is_not_reported_as_down(pool: PgPool) {
     let (url, mut pings) = fake_healthchecks().await;
     let client = reqwest::Client::new();
 
-    // Closes the backend's connection from the server's side, as Upstash
-    // does with idle ones. Only this one, by its id: other tests share the
+    // Closes the backend's connection from the server's side, as a restart
+    // of the Valkey container (or a managed Redis dropping idle ones) does. Only this one, by its id: other tests share the
     // Redis server.
     let mut conn = app.state.redis.clone();
     let id: i64 = redis::cmd("CLIENT").arg("ID").query_async(&mut conn).await.unwrap();
