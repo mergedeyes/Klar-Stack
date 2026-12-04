@@ -137,15 +137,18 @@ export default function TransparenzPage() {
         <section className="mb-8">
           <h2 className="mb-2 text-lg font-semibold">Echtzeit-Benachrichtigungen</h2>
           <p>
-            Damit Benachrichtigungen sofort ankommen (auch wenn unser Backend
-            auf mehreren Servern läuft), werden sie kurzzeitig über einen
-            externen, verschlüsselt angebundenen Dienst (Upstash) geleitet.
-            Dabei werden nur die interne Nutzer-ID, der Benutzername, der
-            Anzeigename und die Profilbild-URL der auslösenden Person
-            mitübertragen (technisch notwendig, um die Benachrichtigung
-            zusammenzustellen) — <strong>keine E-Mail-Adressen</strong>. Die
-            Übertragung ist TLS-verschlüsselt, und die Daten werden dort nicht
-            dauerhaft gespeichert.
+            Damit Benachrichtigungen und neue Direktnachrichten sofort
+            ankommen, reicht unser Backend sie über einen kleinen
+            Zwischendienst (Valkey) an deine offene Verbindung weiter. Er
+            läuft zusammen mit der Anwendung auf unseren eigenen Servern bei
+            Bunny.net und ist von außen nicht erreichbar; ein externer Dienst
+            ist nicht beteiligt. Weitergereicht werden die interne Nutzer-ID,
+            der Benutzername, der Anzeigename und die Profilbild-URL der
+            auslösenden Person (technisch notwendig, um die Benachrichtigung
+            zusammenzustellen) — <strong>keine E-Mail-Adressen und keine
+            Nachrichtentexte</strong>. Gespeichert wird dort nichts: Ereignisse
+            werden sofort zugestellt, die Anmeldetickets für den
+            Echtzeit-Kanal verfallen nach 30 Sekunden.
           </p>
         </section>
 

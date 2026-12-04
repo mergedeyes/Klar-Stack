@@ -59,7 +59,7 @@ Klar follows the EU Digital Services Act (DSA) for handling reports.
 - **Account deletion:** immediate. Your posts, comments, likes and messages go with it, including your messages in other people's chats.
 - **Legal pages:** Impressum, privacy policy (Datenschutzerklärung), terms of use, and a plain-language Transparency page. Their "Stand" date is set automatically from the last change.
 - **Consent:** accepting the terms at sign-up is required and recorded.
-- **Sub-processors:** Bunny.net (hosting, CDN, storage, database; Germany), Scaleway (email; EU), Upstash (real-time relay; US, standard contractual clauses).
+- **Sub-processors:** Bunny.net (hosting, CDN, storage, database; Germany), Scaleway (email; EU).
 
 ## Architecture
 
