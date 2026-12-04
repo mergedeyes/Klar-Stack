@@ -138,3 +138,46 @@ async fn a_reported_message_keeps_its_edits_and_survives_its_deletion(pool: PgPo
     assert_eq!(record().await, "reported,edited|user_deletion");
     assert_eq!(app.scalar(&format!("SELECT status::text FROM reports WHERE id = '{report}'")).await.as_deref(), Some("pending"));
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn a_suspended_partner_is_hidden_and_takes_no_new_messages(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    let (alice, bob) = (app.register("alice").await, app.register("bob").await);
+    befriend(&app, &alice, "alice", &bob, "bob").await;
+    let message = send(&app, &bob, &alice, "hi alice").await;
+    let message_id = message["id"].as_str().unwrap();
+    let conversation = message["conversation_id"].as_str().unwrap();
+    let reactions = format!("/chats/messages/{message_id}/reactions");
+    app.post(&bob, &reactions, json!({ "emoji": "👍" })).await.ok();
+
+    app.exec(&format!("UPDATE users SET suspended_until = NOW() + INTERVAL '7 days' WHERE id = '{}'", bob.id)).await;
+
+    // The conversation stays, without bob's name or picture.
+    let convos = app.get(&alice, "/chats").await.ok().json();
+    assert_eq!(convos[0]["other_user_id"], json!(bob.id));
+    assert_eq!(convos[0]["other_unavailable"], true);
+    assert!(convos[0]["other_username"].is_null());
+    assert!(convos[0]["other_avatar_url"].is_null());
+    let messages = app.get(&alice, &format!("/chats/{conversation}/messages")).await.ok().json();
+    assert_eq!(messages[0]["body"], "hi alice");
+    assert!(messages[0]["reactions"][0]["username"].is_null());
+
+    // Read-only both ways: no new messages or reactions to him either.
+    let to_bob = json!({ "receiver_id": bob.id, "body": "still there?" });
+    assert_eq!(app.post(&alice, "/chats/send", to_bob).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(app.post(&alice, &reactions, json!({ "emoji": "❤️" })).await.status, StatusCode::FORBIDDEN);
+
+    // His follow notification is left out while the suspension lasts.
+    let actors = |n: &Value| n.as_array().unwrap().iter().map(|n| n["actor"]["username"].clone()).collect::<Vec<_>>();
+    let notifications = app.get(&alice, "/notifications").await.ok().json();
+    assert!(!actors(&notifications).contains(&json!("bob")));
+
+    // Once it ends, everything is back.
+    app.exec(&format!("UPDATE users SET suspended_until = NOW() - INTERVAL '1 second' WHERE id = '{}'", bob.id)).await;
+    let convos = app.get(&alice, "/chats").await.ok().json();
+    assert_eq!(convos[0]["other_unavailable"], false);
+    assert_eq!(convos[0]["other_username"], "bob");
+    let notifications = app.get(&alice, "/notifications").await.ok().json();
+    assert!(actors(&notifications).contains(&json!("bob")));
+    send(&app, &alice, &bob, "welcome back").await;
+}

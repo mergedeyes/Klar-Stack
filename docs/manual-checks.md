@@ -161,6 +161,7 @@ loads more as you scroll.
 - [ ] A suspended account gets a statement and a red notice under Settings → Moderation; posting, commenting, liking, following, chatting and editing the profile fail with a "suspended until" message; reading, objecting, exporting, deleting own posts and deleting the account still work
 - [ ] A permanent suspension shows the deletion date under Settings → Moderation (and "deletion waits for the objection" in `/admin/standing` while one is pending); two weeks before, a reminder email arrives
 - [ ] While suspended, the profile, posts and comments are gone for another account (profile 404, not in search, feed or discovery); "Lift suspension" or an accepted objection brings everything back
+- [ ] While suspended, a chat partner sees "Konto nicht verfügbar" with a "?" picture and no profile link in the chat list and the conversation header, can still read the history but can't write or react; the suspended account's earlier notifications are gone from the partner's list and come back when the suspension ends
 
 ## Feedback
 

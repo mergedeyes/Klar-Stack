@@ -27,6 +27,9 @@ pub struct ConversationResponse {
     pub other_user_id: Option<Uuid>,
     pub other_username: Option<String>,
     pub other_avatar_url: Option<String>,
+    /// True while the other participant is suspended; username and avatar
+    /// are then None although other_user_id is set.
+    pub other_unavailable: bool,
     /// Whichever is more recent: the last message sent, or the last
     /// reaction on any message in this conversation -- lets the overview
     /// show "reacted to your message: ..." instead of only ever showing
