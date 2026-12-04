@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "clean": "fuser -k 3000/tcp 3001/tcp 1025/tcp 8025/tcp 2>/dev/null || true",
-    "start:mailhog": "./scripts/mailhog.sh",
+    "start:mailhog": "./dev/mailhog.sh",
     "dev:base": "next dev --turbo --port 3001",
     "start:backend": "cd ../Klar && cargo sqlx migrate run && cargo run -q",
     "start:frontend": "wait-on tcp:127.0.0.1:3000 && npm run dev:base",
