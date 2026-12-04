@@ -842,7 +842,9 @@ impl EmailService {
             }
         }
 
-        tracing::info!("Email sent to {}: {}", to, subject);
+        // DEBUG, not INFO: it's routine, and it would put an email address
+        // into the production log for every message sent.
+        tracing::debug!("Email sent to {}: {}", to, subject);
         Ok(())
     }
 }

@@ -161,7 +161,7 @@ pub async fn upload_post(
         }
     };
 
-    tracing::info!("Post with media created: {} by user {}", post.id, auth.user_id);
+    tracing::debug!("Post with media created: {} by user {}", post.id, auth.user_id);
 
     Ok((
         StatusCode::CREATED,

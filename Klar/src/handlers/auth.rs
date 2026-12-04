@@ -242,7 +242,7 @@ pub async fn login(
 
     let (cookies, access_token, refresh_token) = new_session(&state, user.id).await?;
 
-    tracing::info!("User logged in: {} ({})", user.username, user.id);
+    tracing::debug!("User logged in: {} ({})", user.username, user.id);
 
     Ok((
         cookies,
@@ -324,7 +324,7 @@ pub async fn refresh(
         .map_err(|_| AppError::internal("Failed to create access token"))?;
     let new_refresh_token = create_and_store_refresh_token(&state.db, user_id, Some(family_id)).await?;
 
-    tracing::info!("Token refreshed for user: {}", user_id);
+    tracing::debug!("Token refreshed for user: {}", user_id);
 
     Ok((
         auth_cookie_headers(Some((&access_token, &new_refresh_token))),
