@@ -65,7 +65,8 @@ impl Config {
             smtp_from: std::env::var("SMTP_FROM")
                 .unwrap_or_else(|_| "noreply@klar.social".to_string()),
             // Defaults to a local Redis instance for development; production sets this
-            // to the actual Upstash Redis URL.
+            // to the Valkey container next to the backend (deploy/valkey), with its
+            // password: redis://:<password>@127.0.0.1:6379.
             redis_url: std::env::var("REDIS_URL")
                 .unwrap_or_else(|_| "redis://127.0.0.1:6379".to_string()),
         }

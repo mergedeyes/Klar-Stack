@@ -123,10 +123,23 @@ async fn main() {
     // for PUBLISHing.
     let redis_client = redis::Client::open(config.redis_url.clone())
         .expect("Invalid REDIS_URL");
-    let redis_conn_manager = redis_client
-        .get_connection_manager()
-        .await
-        .expect("Failed to connect to Redis (check REDIS_URL)");
+    // Valkey runs as a container next to this one and may not accept
+    // connections yet when both start together, so give it half a minute
+    // before giving up (and letting Bunny restart us).
+    let mut attempt = 1;
+    let redis_conn_manager = loop {
+        match redis_client.get_connection_manager().await {
+            Ok(manager) => break manager,
+            Err(e) if attempt < 30 => {
+                if attempt == 1 {
+                    tracing::warn!("Redis not reachable yet ({}), retrying for 30 s", e);
+                }
+                attempt += 1;
+                tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+            }
+            Err(e) => panic!("Failed to connect to Redis (check REDIS_URL): {e}"),
+        }
+    };
     tracing::info!("Connected to Redis");
 
     // Local, in-process broadcast channel — every replica has its own.

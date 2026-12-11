@@ -78,14 +78,13 @@ dotenvy = "0.15.7"
 # to the same replica that handled the triggering request; Redis PUBLISH/
 # SUBSCRIBE is the shared layer every replica listens to.
 #
-# Backed by Upstash (managed, TLS-by-default) rather than self-hosted on
-# Bunny — Magic Containers apps are fully isolated pods with no private
-# network between separate apps, so a self-hosted standalone Redis app
-# would sit on the open internet with only password auth protecting it.
-# Notification payloads include actor email addresses, so that's real PII
-# in transit, not just cache data. tls-native-tls + tokio-native-tls-comp
-# below is what lets the `rediss://` scheme (TLS) actually connect —
-# without it, a rediss:// URL fails at runtime even though it compiles.
+# Backed by a Valkey container inside the backend's own Magic Containers app
+# (deploy/valkey), reached over localhost. Not a separate app: apps are
+# isolated pods with no private network between them, so a standalone Redis
+# app would sit on the open internet behind nothing but a password.
+# tls-native-tls + tokio-native-tls-comp below is what lets a `rediss://`
+# URL (TLS, as managed providers like Upstash use) connect; it's kept so the
+# backend can still talk to one.
 redis = { version = "1", features = ["tokio-comp", "connection-manager", "tls-native-tls", "tokio-native-tls-comp"] }
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 tempfile = "3.27.0"
