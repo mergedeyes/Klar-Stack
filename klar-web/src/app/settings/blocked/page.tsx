@@ -36,27 +36,38 @@ function BlockedRow({ account }: { account: User }) {
     }
   };
 
+  const rowClass = "flex min-w-0 flex-1 items-center gap-3";
+  const row = (
+    <>
+      <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full bg-muted">
+        {account.avatar_url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={getMediaUrl(account.avatar_url)} alt="" className="h-full w-full object-cover" />
+        ) : (
+          <span className="flex h-full w-full items-center justify-center text-sm font-semibold uppercase">
+            {account.username[0]}
+          </span>
+        )}
+      </div>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-semibold">{account.username}</p>
+        {account.display_name && (
+          <p className="truncate text-xs text-muted-foreground">{account.display_name}</p>
+        )}
+        {error && <p className="text-xs text-destructive">{t("saveFailed")}</p>}
+      </div>
+    </>
+  );
+
   return (
     <div className="flex items-center gap-3 px-4 py-3">
-      <Link href={`/users/${account.username}`} className="flex min-w-0 flex-1 items-center gap-3">
-        <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full bg-muted">
-          {account.avatar_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={getMediaUrl(account.avatar_url)} alt="" className="h-full w-full object-cover" />
-          ) : (
-            <span className="flex h-full w-full items-center justify-center text-sm font-semibold uppercase">
-              {account.username[0]}
-            </span>
-          )}
-        </div>
-        <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{account.username}</p>
-          {account.display_name && (
-            <p className="truncate text-xs text-muted-foreground">{account.display_name}</p>
-          )}
-          {error && <p className="text-xs text-destructive">{t("saveFailed")}</p>}
-        </div>
-      </Link>
+      {/* A blocked profile looks like a missing account to the blocker too,
+          so the row only links to it once it's unblocked. */}
+      {blocked ? (
+        <div className={rowClass}>{row}</div>
+      ) : (
+        <Link href={`/users/${account.username}`} className={rowClass}>{row}</Link>
+      )}
       <Button
         size="sm"
         variant={blocked ? "outline" : "default"}
