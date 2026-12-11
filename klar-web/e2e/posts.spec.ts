@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { apiCall, measure, signIn, signUp, uniqueName, upload } from "./helpers";
+import { apiCall, comment, measure, signIn, signUp, uniqueName, upload } from "./helpers";
 
 // Posts in the app: the modal gives an open post its own address, the
 // share button hands out that address, and a shared link opens the
@@ -77,6 +77,36 @@ test.describe("post modal", () => {
     await expect(page.locator("article")).toHaveCount(1);
     await expect(modal(page)).toHaveCount(0);
   });
+});
+
+// The details pane beside the image used to grow to its widest content (a
+// comment's row of actions, a long word), and the modal cut off its right
+// edge: the report flag, the end of comments, the comment hearts. Runs on
+// both screen sizes, since the pane sits beside the image on one and under
+// it on the other.
+test("the modal keeps long comments and all their actions inside", async ({ page, request }) => {
+  const alice = await signUp("alice");
+  const bob = await signUp("bob");
+  const caption = uniqueName("caption");
+  const post = await upload(request, alice, caption, "portrait");
+  // Someone else's liked comment shows the post owner the most actions.
+  const text = `${uniqueName("long")} ${"x".repeat(150)}`;
+  const commentId = await comment(request, bob, post, text);
+  await apiCall(request, alice, "POST", `/posts/${post}/comments/${commentId}/like`);
+  await signIn(page, alice);
+  await page.goto("/feed/discovery");
+
+  await page.locator("article", { hasText: caption }).getByLabel("View comments").click();
+  await expect(modal(page).getByText(text)).toBeVisible();
+  await expect(modal(page).getByText("1 like", { exact: true })).toBeVisible();
+  const outside = await modal(page).evaluate((overlay) => {
+    const card = overlay.firstElementChild!;
+    const right = card.getBoundingClientRect().right;
+    return [...card.querySelectorAll("*")]
+      .filter((el) => el.getBoundingClientRect().right > right + 1)
+      .map((el) => el.outerHTML.slice(0, 120));
+  });
+  expect(outside).toEqual([]);
 });
 
 test.describe("post page", () => {

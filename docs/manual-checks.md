@@ -120,6 +120,7 @@ loads more as you scroll.
 - [ ] Edit a caption, delete a post: it disappears from the feed, the profile grid and its permalink
 - [ ] Counters (likes, comments, posts, followers) stay correct after toggling quickly several times
 - [ ] Opening a post from a feed or profile shows /posts/… in the address bar; back, Escape and ✕ close it and restore the address; reloading keeps the post open
+- [ ] In German, as the admin, open a post with liked comments by others (modal and post page, desktop and phone): each comment's actions (Gefällt … Mal, Antworten, Melden, Link, Moderieren) wrap onto a second line instead of being cut off at the right edge; the flag, the comment hearts and a long word or link stay inside the card
 - [ ] Share: on a phone it opens the share sheet, on desktop it copies the link ("Link copied")
 - [ ] Opening a shared /posts/… link shows the post page (not a modal over the feed): on desktop the card fits the screen with the comment field visible; on a phone the page scrolls and the comment field stays above the footer
 - [ ] Pasting a public post's link into WhatsApp/Signal shows a preview with name, caption start and image; a private account's post shows no preview (only after the passcode gate is gone — bots can't pass it)
