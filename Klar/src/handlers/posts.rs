@@ -215,7 +215,7 @@ pub async fn create_post(
 
     tx.commit().await.db_err_ctx("Failed to commit transaction", "Database error")?;
 
-    tracing::info!("Post created: {} by user {}", post.id, auth.user_id);
+    tracing::debug!("Post created: {} by user {}", post.id, auth.user_id);
     Ok((StatusCode::CREATED, Json(post.resolve_media(&state.storage))))
 }
 
@@ -317,7 +317,7 @@ pub async fn edit_post(
     tx.commit().await.db_err_ctx("Failed to commit transaction", "Database error")?;
     evidence::finish(&state, preserved, Vec::new()).await;
 
-    tracing::info!("Post edited: {}", post_id);
+    tracing::debug!("Post edited: {}", post_id);
     Ok(Json(post.resolve_media(&state.storage)))
 }
 
@@ -421,7 +421,7 @@ pub async fn delete_post(
     // missing files (broken).
     evidence::finish(&state, preserved, media_keys).await;
 
-    tracing::info!("Post deleted: {}", post_id);
+    tracing::debug!("Post deleted: {}", post_id);
     Ok(StatusCode::NO_CONTENT)
 }
 

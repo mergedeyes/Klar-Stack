@@ -47,6 +47,22 @@ use handlers::auth::AppState;
 use crate::storage::{CdnPurger, EvidenceStorage, Storage};
 use tokio::sync::broadcast;
 
+/// What gets logged: startup, background jobs, moderation and other audit
+/// events at INFO, plus every warning and error. Single requests and
+/// routine user activity are DEBUG, so the logs stay readable; set RUST_LOG
+/// (e.g. `RUST_LOG=debug`, or `info,tower_http=debug` for just the
+/// requests) to see them while debugging. Postgres notices such as
+/// "relation already exists, skipping" from idempotent DDL are only shown
+/// when they're warnings.
+fn log_filter() -> tracing_subscriber::EnvFilter {
+    const DEFAULT: &str = "info,sqlx::postgres::notice=warn";
+    let directives = std::env::var("RUST_LOG").ok().filter(|v| !v.trim().is_empty());
+    tracing_subscriber::EnvFilter::try_new(directives.as_deref().unwrap_or(DEFAULT)).unwrap_or_else(|e| {
+        eprintln!("Invalid RUST_LOG ({e}), using \"{DEFAULT}\"");
+        tracing_subscriber::EnvFilter::new(DEFAULT)
+    })
+}
+
 #[tokio::main]
 async fn main() {
     eprintln!("=== KLAR BACKEND: main() started ===");
@@ -58,6 +74,7 @@ async fn main() {
     let no_color = std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
     tracing_subscriber::fmt()
         .with_ansi(!no_color && std::io::IsTerminal::is_terminal(&std::io::stdout()))
+        .with_env_filter(log_filter())
         .init();
     dotenvy::dotenv().ok();
 
@@ -192,12 +209,12 @@ async fn main() {
     uptime::spawn(state.clone());
 
     let app = routes::create_router(state);
-    tracing::info!("Server running on http://{}", addr);
 
-    eprintln!("=== KLAR BACKEND: about to bind {} ===", addr);
     let listener = tokio::net::TcpListener::bind(&addr)
         .await
         .expect("Failed to bind to address");
+    // Logged once the port is actually bound, so it means what it says.
+    tracing::info!("Server running on http://{}", addr);
 
     // into_make_service_with_connect_info gives middleware access to the
     // client's socket address (used by rate_limit for per-IP tracking)

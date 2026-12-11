@@ -529,7 +529,7 @@ pub async fn upload_avatar(
     let old_key = old_avatar.map(|url| url.strip_prefix("/media/").unwrap_or(&url).to_string());
     evidence::finish(&state, preserved, old_key).await;
 
-    tracing::info!("Avatar updated: {}", auth.user_id);
+    tracing::debug!("Avatar updated: {}", auth.user_id);
     Ok(Json(UserResponse::from(user).resolve_media(&state.storage)))
 }
 
@@ -558,7 +558,7 @@ pub async fn delete_avatar(
 
     let old_key = old_avatar.map(|url| url.strip_prefix("/media/").unwrap_or(&url).to_string());
     evidence::finish(&state, preserved, old_key).await;
-    tracing::info!("Avatar removed: {}", auth.user_id);
+    tracing::debug!("Avatar removed: {}", auth.user_id);
     Ok(Json(UserResponse::from(user).resolve_media(&state.storage)))
 }
 

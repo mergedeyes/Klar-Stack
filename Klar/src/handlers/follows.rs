@@ -161,7 +161,7 @@ pub async fn follow_user(
 
     if !target_is_private {
         establish_follow(&state, auth.user_id, target_id).await?;
-        tracing::info!("User {} followed {}", auth.user_id, username);
+        tracing::debug!("User {} followed {}", auth.user_id, username);
         return Ok((
             StatusCode::CREATED,
             Json(FollowResponse {

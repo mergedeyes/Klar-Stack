@@ -143,7 +143,7 @@ pub async fn block_user(
 
     tx.commit().await.db_err_ctx("Failed to commit transaction", "Database error")?;
 
-    tracing::info!("User {} blocked {}", auth.user_id, username);
+    tracing::debug!("User {} blocked {}", auth.user_id, username);
     Ok((
         StatusCode::CREATED,
         Json(BlockResponse {

@@ -362,7 +362,9 @@ impl CdnPurger {
     /// Purges one public URL from every edge cache of the pull zone.
     pub async fn purge(&self, public_url: &str) -> Result<(), AppError> {
         let Some(api_key) = &self.api_key else {
-            tracing::warn!("Skipping CDN purge of {} (BUNNY_API_KEY not set)", public_url);
+            // Already warned once at startup; repeating it per file only
+            // floods the log (and locally there's no CDN at all).
+            tracing::debug!("Skipping CDN purge of {} (BUNNY_API_KEY not set)", public_url);
             return Ok(());
         };
 
