@@ -1658,6 +1658,9 @@ export interface Conversation {
   other_user_id: string | null;
   other_username: string | null;
   other_avatar_url: string | null;
+  // True while the other participant is suspended: other_user_id is set,
+  // but the name and picture are left out, as on their hidden profile.
+  other_unavailable: boolean;
   // Whichever is more recent: the last message, or the last reaction on
   // any message in the conversation. null only for a brand new
   // conversation with no activity yet.

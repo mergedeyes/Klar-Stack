@@ -246,6 +246,11 @@ pub async fn get_notifications(
         LEFT JOIN users u ON n.actor_id = u.id
         LEFT JOIN media_assets m ON m.post_id = n.post_id AND m.sort_order = 0
         WHERE n.user_id = $1
+          -- A suspended account's earlier notifications are left out
+          -- while the suspension lasts, as its profile and content are;
+          -- a deleted account's go with it (ON DELETE CASCADE). Notices
+          -- from Klar itself have no actor and always show.
+          AND (u.id IS NULL OR u.suspended_until IS NULL OR u.suspended_until <= NOW())
         ORDER BY n.created_at DESC
         LIMIT 50
         "#

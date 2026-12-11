@@ -7,6 +7,22 @@ use crate::handlers::notifications::{build_event, publish_notification};
 use crate::utils::{DbResultExt, ResolveMedia};
 use crate::validation::{required_text, MESSAGE_MAX};
 
+const UNAVAILABLE: &str = "This account is currently unavailable.";
+
+/// Whether an account is suspended right now. A suspended account is
+/// read-only (standing.rs) and looks like it doesn't exist to others, so a
+/// conversation with it stays readable but takes no new messages or
+/// reactions, like one with a deleted account.
+async fn is_suspended(state: &AppState, user_id: Uuid) -> Result<bool, AppError> {
+    sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM users WHERE id = $1 AND suspended_until > NOW())"
+    )
+    .bind(user_id)
+    .fetch_one(&state.db)
+    .await
+    .db_err("Database error")
+}
+
 pub async fn get_conversations(
     State(state): State<AppState>,
     auth: AuthUser,
@@ -28,8 +44,12 @@ pub async fn get_conversations(
             -- NULL (and so no user row) when the other participant
             -- deleted their account; the frontend shows "Deleted User".
             CASE WHEN c.user1_id = $1 THEN c.user2_id ELSE c.user1_id END as other_user_id,
-            u.username as other_username,
-            u.avatar_url as other_avatar_url,
+            -- A suspended account looks like it doesn't exist everywhere
+            -- else (profile, search, posts), so its name and picture are
+            -- left out here too; the frontend shows a neutral placeholder.
+            CASE WHEN u.suspended_until > NOW() THEN NULL ELSE u.username END as other_username,
+            CASE WHEN u.suspended_until > NOW() THEN NULL ELSE u.avatar_url END as other_avatar_url,
+            COALESCE(u.suspended_until > NOW(), false) as other_unavailable,
             la.kind as last_activity_kind,
             la.actor_id as last_activity_actor_id,
             la.message_sender_id as last_activity_message_sender_id,
@@ -105,7 +125,12 @@ pub async fn get_messages(
             m.id, m.conversation_id, m.sender_id, m.body, m.created_at, m.edited_at, m.is_read, m.reply_to_message_id,
             COALESCE(
                 (
-                    SELECT json_agg(json_build_object('emoji', mr.emoji, 'user_id', mr.user_id, 'username', u.username))
+                    SELECT json_agg(json_build_object(
+                        'emoji', mr.emoji, 'user_id', mr.user_id,
+                        -- Hidden for a suspended account, like its name in
+                        -- the conversation list.
+                        'username', CASE WHEN u.suspended_until > NOW() THEN NULL ELSE u.username END
+                    ))
                     FROM message_reactions mr
                     JOIN users u ON u.id = mr.user_id
                     WHERE mr.message_id = m.id
@@ -134,6 +159,10 @@ pub async fn send_message(
         return Err(AppError::bad_request("You cannot message yourself"));
     }
     let body = required_text(&payload.body, "Message", MESSAGE_MAX)?;
+
+    if is_suspended(&state, payload.receiver_id).await? {
+        return Err(AppError::forbidden(UNAVAILABLE));
+    }
 
     let mutual_follow_count = sqlx::query!(
         r#"
@@ -372,6 +401,14 @@ pub async fn toggle_reaction(
     .db_err("Database error")?
     .ok_or_else(|| AppError::not_found("Message not found"))?;
 
+    // None when the other participant deleted their account.
+    let target_user_id = if user1_id == Some(auth.user_id) { user2_id } else { user1_id };
+    if let Some(other) = target_user_id {
+        if is_suspended(&state, other).await? {
+            return Err(AppError::forbidden(UNAVAILABLE));
+        }
+    }
+
     let existing = sqlx::query!(
         "SELECT 1 as has_reacted FROM message_reactions WHERE message_id = $1 AND user_id = $2 AND emoji = $3",
         message_id, auth.user_id, payload.emoji
@@ -414,8 +451,6 @@ pub async fn toggle_reaction(
     // identical: bump the Chat icon's badge, and make an open ChatWindow
     // on the other end live-refetch to show the new/removed reaction.
     // None when the other participant deleted their account -- nobody to notify.
-    let target_user_id = if user1_id == Some(auth.user_id) { user2_id } else { user1_id };
-
     if let (Some(target_user_id), Ok(mut conn)) = (target_user_id, state.db.acquire().await) {
         if let Some(event) = build_event(&mut conn, target_user_id, auth.user_id, message_id, "message", None).await {
             publish_notification(&state, &event).await;

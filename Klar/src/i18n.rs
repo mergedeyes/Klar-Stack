@@ -278,6 +278,7 @@ const CATALOG: &[(&str, &str)] = &[
     // Chats
     ("You cannot message yourself", "Du kannst dir nicht selbst schreiben"),
     ("You can only message users who follow you back.", "Du kannst nur Leuten schreiben, die dir zurückfolgen."),
+    ("This account is currently unavailable.", "Dieses Konto ist gerade nicht verfügbar."),
     ("Access denied to this conversation", "Kein Zugriff auf diesen Chat"),
     ("Message not found", "Nachricht nicht gefunden"),
     ("You can only edit your own messages", "Du kannst nur deine eigenen Nachrichten bearbeiten"),
