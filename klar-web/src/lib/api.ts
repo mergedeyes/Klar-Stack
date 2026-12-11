@@ -637,7 +637,9 @@ export type ReportReason =
   | 'self_harm' | 'sexual_content' | 'csam' | 'impersonation' | 'other'
   | 'fraud' | 'ncii' | 'terrorism' | 'illegal_goods' | 'extremism'
   // Only on decisions from a rights claim; not a report reason users pick.
-  | 'copyright';
+  | 'copyright'
+  // Only on measures against misuse of the reporting channels (DSA Art. 23).
+  | 'report_misuse';
 
 export type ReportTargetType = 'post' | 'comment' | 'user' | 'message';
 
@@ -664,7 +666,44 @@ export interface QueueReport {
   // A notice from the public form: who sent it, if they said.
   notifier_name: string | null;
   notifier_email: string | null;
+  // The reporter's manifestly unfounded reports and measures (Art. 23(3)
+  // DSA); null when the reporter is unknown.
+  reporter_record: ReporterRecord | null;
 }
+
+export type MisuseMeasure = "warning" | "suspension";
+
+// Misuse of the reporting channels: the counts over the last 30 days, the
+// warning and suspension in force, and the suggested measure.
+export interface ReporterRecord {
+  unfounded: number;
+  total: number;
+  unfounded_since_warning: number;
+  warned_at: string | null;
+  suspended_until: string | null;
+  suggestion: MisuseMeasure | null;
+}
+
+// A reporter in the misuse list: an account or an email address from the
+// public forms.
+export interface MisuseEntry {
+  user_id: string | null;
+  username: string | null;
+  email: string | null;
+  record: ReporterRecord;
+}
+
+export const adminReportMisuseApi = {
+  list: () => request<MisuseEntry[]>("/admin/report-misuse", {}, true),
+  measure: (who: { user_id?: string; email?: string }, measure: MisuseMeasure, explanation?: string) =>
+    request<void>(
+      "/admin/report-misuse/measure",
+      { method: "POST", body: JSON.stringify({ ...who, measure, explanation: explanation || null }) },
+      true
+    ),
+  lift: (who: { user_id?: string; email?: string }, note: string) =>
+    request<void>("/admin/report-misuse/lift", { method: "POST", body: JSON.stringify({ ...who, note }) }, true),
+};
 
 // An objection against an automatic restriction that rests on the group's
 // reports: deciding the reports answers it.
@@ -749,12 +788,19 @@ export const adminReportsApi = {
   // Closes every pending report on the item, or just this one (onlyThis).
   // objectionResponse answers a pending objection against an automatic
   // restriction the dismissal lifts; it is shown to the author.
-  dismiss: (reportId: string, note?: string, onlyThis = false, objectionResponse?: string) =>
+  // manifestlyUnfounded marks the dismissed reports as manifestly
+  // unfounded, which counts towards a measure against their reporters.
+  dismiss: (reportId: string, note?: string, onlyThis = false, objectionResponse?: string, manifestlyUnfounded = false) =>
     request<void>(
       `/admin/reports/${reportId}/dismiss`,
       {
         method: "POST",
-        body: JSON.stringify({ note: note || null, only_this: onlyThis, objection_response: objectionResponse || null }),
+        body: JSON.stringify({
+          note: note || null,
+          only_this: onlyThis,
+          objection_response: objectionResponse || null,
+          manifestly_unfounded: manifestlyUnfounded,
+        }),
       },
       true
     ),
@@ -1088,8 +1134,9 @@ export interface ModerationDecision {
   target_type: "post" | "comment" | "user" | "message";
   // removed: deleted by the moderation team; hidden / flagged: automatic,
   // after a report, until reviewed. warning / suspended / banned: account
-  // measures (target_type "user").
-  restriction: "removed" | "hidden" | "flagged" | "warning" | "suspended" | "banned";
+  // measures (target_type "user"). reports_warning / reports_suspended:
+  // measures against misuse of the reporting channels.
+  restriction: "removed" | "hidden" | "flagged" | "warning" | "suspended" | "banned" | "reports_warning" | "reports_suspended";
   automated: boolean;
   reason: ReportReason;
   ground_type: "illegal" | "terms";
@@ -1298,8 +1345,12 @@ export const adminRightsApi = {
   requestEvidence: (id: string, message: string) =>
     request<void>(`/admin/rights-claims/${id}/request-evidence`, { method: "POST", body: JSON.stringify({ message }) }, true),
   accept: (id: string) => request<void>(`/admin/rights-claims/${id}/accept`, { method: "POST", body: "{}" }, true),
-  decline: (id: string, message: string) =>
-    request<void>(`/admin/rights-claims/${id}/decline`, { method: "POST", body: JSON.stringify({ message }) }, true),
+  decline: (id: string, message: string, manifestlyUnfounded = false) =>
+    request<void>(
+      `/admin/rights-claims/${id}/decline`,
+      { method: "POST", body: JSON.stringify({ message, manifestly_unfounded: manifestlyUnfounded }) },
+      true
+    ),
 };
 
 // ── Notices about changed Terms / privacy policy ────────────────────────────

@@ -10,6 +10,7 @@ import {
   FileDown,
   FileText,
   FileWarning,
+  Flag,
   Gauge,
   History,
   Lock,
@@ -61,6 +62,12 @@ const CATEGORIES: { title: string; pages: ToolPage[] }[] = [
         label: "Rights claims",
         description: "Copyright and other rights notices",
         waiting: (a) => a.rights_claims,
+      },
+      {
+        href: "/admin/report-misuse",
+        icon: Flag,
+        label: "Report misuse",
+        description: "Reporters with manifestly unfounded reports: warnings and suspensions",
       },
       {
         href: "/admin/decisions",

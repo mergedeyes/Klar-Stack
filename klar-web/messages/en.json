@@ -425,7 +425,8 @@
       "illegal_goods": "Selling drugs, weapons or other illegal goods",
       "impersonation": "Impersonation",
       "other": "Something else",
-      "copyright": "Copyright or other rights (rights claim)"
+      "copyright": "Copyright or other rights (rights claim)",
+      "report_misuse": "Misuse of the reporting channels"
     },
     "guidance": {
       "self_harm": "If someone may be in danger right now, call <b>112</b>. The TelefonSeelsorge is there around the clock, free and anonymous — for them and for you: <b>0800 111 0 111</b>, <b>0800 111 0 222</b> or <b>116 123</b>, and by chat at <link>telefonseelsorge.de</link>.",
@@ -455,7 +456,9 @@
       "flagged": "Shown with a warning",
       "warning": "Warning",
       "suspended": "Suspended",
-      "banned": "Suspended permanently"
+      "banned": "Suspended permanently",
+      "reports_warning": "Warning for unfounded reports",
+      "reports_suspended": "Reports suspended"
     },
     "targets": {
       "post": "Post",

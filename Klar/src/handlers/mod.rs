@@ -23,6 +23,7 @@ pub mod users;
 pub mod chats;
 pub mod feed;
 pub mod feedback;
+pub mod report_misuse;
 pub mod reports;
 pub mod rights;
 pub mod standing;

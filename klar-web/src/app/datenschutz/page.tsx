@@ -325,8 +325,9 @@ export default function DatenschutzPage() {
             zunächst zu einer Kennzeichnung mit Warnhinweis führen, bis eine
             manuelle Prüfung erfolgt ist. Das geschieht nur bei Meldungen von
             Konten mit bestätigter E-Mail-Adresse, die mindestens einen Tag
-            alt sind und deren Meldungen dieser Art in den letzten 30 Tagen
-            nicht wiederholt unbegründet waren; dazu werten wir die eigenen
+            alt sind, deren Meldungen dieser Art in den letzten 30 Tagen
+            nicht wiederholt offensichtlich unbegründet waren und deren
+            Meldungen nicht ausgesetzt sind; dazu werten wir die eigenen
             bisherigen Meldungen des Kontos aus. Pro Tag sind höchstens 30
             Meldungen möglich. So verhindern wir, dass jemand mit neu
             angelegten Konten fremde Inhalte ausblendet (Art. 6 Abs. 1 lit. f
@@ -351,6 +352,22 @@ export default function DatenschutzPage() {
             einsehen; wir speichern davon nur einen nicht rückrechenbaren
             Hashwert. Wer betroffen ist, erfährt nicht, wer gemeldet hat. Die
             Angaben löschen wir zusammen mit der Meldung.
+          </p>
+          <p className="mt-2">
+            <strong>Missbrauch der Meldewege:</strong> Lehnen wir eine Meldung
+            oder eine Rechte-Meldung ab, weil sie offensichtlich unbegründet
+            war, vermerken wir das bei ihr. Aus der Zahl solcher Meldungen in
+            den letzten 30 Tagen und ihrem Anteil an allen Meldungen derselben
+            Person ergibt sich, ob wir sie verwarnen oder ihre Meldungen für
+            30 Tage nicht mehr bearbeiten; die Entscheidung trifft immer ein
+            Mitglied unseres Teams (Art. 6 Abs. 1 lit. c DSGVO i. V. m. Art. 23
+            DSA). Meldungen über die öffentlichen Formulare ordnen wir dafür der
+            angegebenen E-Mail-Adresse zu. Eine Maßnahme gegen ein Konto
+            speichern wir wie andere Entscheidungen mit Begründung (siehe
+            unten). Eine Maßnahme gegen eine E-Mail-Adresse speichern wir mit
+            der Adresse, der Art und Dauer der Maßnahme, der Begründung, der
+            Zahl der zugrunde liegenden Meldungen und dem Zeitpunkt, und wir
+            löschen sie ein Jahr nach ihrem Ende.
           </p>
           <p className="mt-2">
             <strong>Begründung von Entscheidungen:</strong> Wird ein Inhalt von

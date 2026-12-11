@@ -66,6 +66,28 @@ function Reporter({ report }: { report: QueueReport }) {
   return <>Reported by <strong>{report.reporter_username ?? "deleted account"}</strong></>;
 }
 
+// The reporter's manifestly unfounded reports and measures, for weighing a
+// dismissal (Art. 23(3) DSA). Only shown once there is something to weigh.
+function ReporterRecordNote({ report }: { report: QueueReport }) {
+  const r = report.reporter_record;
+  if (!r || (r.unfounded === 0 && !r.warned_at && !r.suspended_until)) return null;
+  return (
+    <p className="mt-1 text-xs text-amber-800 dark:text-amber-400">
+      {r.unfounded} of {r.total} reports in the last 30 days manifestly unfounded
+      {r.warned_at && <> · warned {new Date(r.warned_at).toLocaleDateString()}</>}
+      {r.suspended_until && <> · reports suspended until {new Date(r.suspended_until).toLocaleDateString()}</>}
+      {r.suggestion && (
+        <>
+          {" "}·{" "}
+          <Link href="/admin/report-misuse" className="underline">
+            suggested: {r.suggestion}
+          </Link>
+        </>
+      )}
+    </p>
+  );
+}
+
 export default function AdminReportsPage() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
@@ -83,6 +105,8 @@ export default function AdminReportsPage() {
   // reason's first type) and the justification for departing from it.
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  // Per card: dismiss as manifestly unfounded (counts against the reporters).
+  const [unfounded, setUnfounded] = useState<Record<string, boolean>>({});
   const [violations, setViolations] = useState<Violation[]>([]);
   const [picks, setPicks] = useState<Record<string, string>>({});
   const [justifications, setJustifications] = useState<Record<string, string>>({});
@@ -127,7 +151,7 @@ export default function AdminReportsPage() {
     setBusy(key);
     setError(null);
     try {
-      await adminReportsApi.dismiss((onlyThis ?? group.reports[0]).id, notes[key], !!onlyThis, answers[key]);
+      await adminReportsApi.dismiss((onlyThis ?? group.reports[0]).id, notes[key], !!onlyThis, answers[key], !!unfounded[key]);
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to dismiss");
@@ -283,6 +307,7 @@ export default function AdminReportsPage() {
                       <p className="text-xs text-muted-foreground">
                         <Reporter report={report} />
                       </p>
+                      <ReporterRecordNote report={report} />
                       {report.details && <p className="mt-1 italic">&ldquo;{report.details}&rdquo;</p>}
                       {report.recheck_note && (
                         <p className="mt-1 text-xs">Asked to look again: &ldquo;{report.recheck_note}&rdquo;</p>
@@ -406,6 +431,22 @@ export default function AdminReportsPage() {
                   );
                 })()}
 
+                {/* Only for reports that couldn't recognisably show a
+                    violation; a good-faith report that found nothing is a
+                    plain dismissal and never counts (report_misuse.rs). */}
+                <label className="flex items-start gap-2 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={!!unfounded[key]}
+                    onChange={(e) => setUnfounded((prev) => ({ ...prev, [key]: e.target.checked }))}
+                    disabled={isBusy}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    When dismissing: manifestly unfounded (no violation, and recognisably none). Counts towards a warning
+                    or a suspension of the reporter&apos;s reports.
+                  </span>
+                </label>
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" onClick={() => handleDismiss(group)} disabled={isBusy}>
                     <X size={14} className="mr-1" /> {group.reports.length > 1 ? "Dismiss all" : "Dismiss"}

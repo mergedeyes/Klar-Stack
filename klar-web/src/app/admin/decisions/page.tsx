@@ -13,7 +13,7 @@ import { REASON_LABELS } from "@/lib/moderation";
 const inputClass =
   "rounded-md border border-input bg-background px-2 py-1 text-sm outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-1 focus:ring-ring";
 
-const RESTRICTIONS = ["removed", "hidden", "flagged", "warning", "suspended", "banned"];
+const RESTRICTIONS = ["removed", "hidden", "flagged", "warning", "suspended", "banned", "reports_warning", "reports_suspended"];
 const SOURCES: Record<string, string> = {
   notice: "Report or notice",
   own_initiative: "Own initiative",
