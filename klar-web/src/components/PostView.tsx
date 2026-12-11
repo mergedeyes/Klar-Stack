@@ -210,13 +210,16 @@ function CommentRow({
             </div>
           ) : (
             <>
-              <p className="text-sm leading-snug">
+              <p className="break-words text-sm leading-snug">
                 <Link href={`/users/${comment.username}`} className="mr-1.5 font-semibold hover:underline" onClick={(e) => e.stopPropagation()}>
                   {comment.username}
                 </Link>
                 <CommentText body={comment.body} />
               </p>
-              <div className="mt-1 flex items-center gap-3">
+              {/* Up to eight items in a narrow pane (an admin on someone
+                  else's liked comment): they wrap as whole items onto a
+                  second line rather than run past the edge. */}
+              <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 whitespace-nowrap">
                 <span className="text-xs text-muted-foreground">{timeAgo(comment.created_at)}</span>
                 {comment.edited_at && <EditedBadge editedAt={comment.edited_at} />}
                 {likeCount > 0 && (
@@ -547,7 +550,7 @@ export default function PostView({ post, layout, onBack, afterDelete, onLikeChan
       {post.caption && (
         <div className="mb-3 flex gap-2.5">
           <Avatar username={post.username} avatarUrl={post.avatar_url ?? null} size={8} />
-          <p className="text-sm leading-snug">
+          <p className="min-w-0 break-words text-sm leading-snug">
             <Link href={`/users/${post.username}`} className="mr-1.5 font-semibold hover:underline">
               {post.username}
             </Link>
@@ -663,7 +666,10 @@ export default function PostView({ post, layout, onBack, afterDelete, onLikeChan
             {firstImage?.medium_url && (
               <div className="flex w-full shrink-0 items-center justify-center bg-black md:w-[58%]">{image}</div>
             )}
-            <div className={`flex min-h-0 flex-1 flex-col ${firstImage?.medium_url ? "" : "w-full"}`}>
+            {/* min-w-0: without it the pane grows to its widest content
+                instead of taking the space beside the image, and the
+                modal's overflow-hidden cuts off its right edge. */}
+            <div className={`flex min-h-0 min-w-0 flex-1 flex-col ${firstImage?.medium_url ? "" : "w-full"}`}>
               {authorHeader}
               {pendingNote}
               <div className="flex-1 overflow-y-auto px-4 py-3">{captionAndComments}</div>
