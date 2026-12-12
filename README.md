@@ -5,7 +5,7 @@ Klar is a photo-sharing social network with a **strictly chronological feed**: n
 Klar is **pre-launch**. The live site ([klarsocial.eu](https://www.klarsocial.eu)) sits behind a passcode while a small group of friends and family test it.
 
 **Contents:** [Principles](#principles) · [Features](#features) · [Safety and moderation](#safety-and-moderation) · [Privacy and your data](#privacy-and-your-data) · [Architecture](#architecture) · [Development](#development) · [Deployment](#deployment) · [Not built yet](#not-built-yet) · [License](#license)
-
+[![Klar-Stack](https://readme.cards/c/oAJKhl8xR2Hn.svg)](https://readme.cards)
 ## Principles
 
 - **Chronological, always.** The feed shows posts from people you follow, newest first. Nothing is boosted, hidden or reordered.
