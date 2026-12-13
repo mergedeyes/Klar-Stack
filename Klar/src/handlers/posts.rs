@@ -313,7 +313,7 @@ pub async fn edit_post(
     .db_err("Failed to edit post")?;
 
     // A post under a likely-illegal report keeps a version per edit.
-    let preserved = evidence::capture(&mut tx, "post", post_id, evidence::Cause::Edited, Some(auth.user_id)).await?;
+    let preserved = evidence::capture(&mut tx, &state.evidence, "post", post_id, evidence::Cause::Edited, Some(auth.user_id)).await?;
     tx.commit().await.db_err_ctx("Failed to commit transaction", "Database error")?;
     evidence::finish(&state, preserved, Vec::new()).await;
 
@@ -398,7 +398,7 @@ pub async fn delete_post(
     // likely-illegal content (and reported comments under it) is
     // preserved as evidence first.
     let scope = evidence::Scope { posts: vec![post_id], ..Default::default() };
-    let preserved = evidence::preserve(&mut tx, &scope, evidence::Trigger::UserDeletion, Some(auth.user_id)).await?;
+    let preserved = evidence::preserve(&mut tx, &state.evidence, &scope, evidence::Trigger::UserDeletion, Some(auth.user_id)).await?;
     // Reports on it (and on its comments) that preserved nothing have
     // nothing left to decide; their reporters learn it's gone.
     let comments = sqlx::query_scalar::<_, Uuid>("SELECT id FROM comments WHERE post_id = $1")

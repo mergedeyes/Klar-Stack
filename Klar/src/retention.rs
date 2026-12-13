@@ -345,7 +345,7 @@ async fn purge_one(state: &AppState, decision_id: Uuid) -> Result<(), AppError> 
                 // ones like any other deletion, and close reports nobody
                 // needs to decide any more.
                 let scope = evidence::Scope { posts: vec![target_id], ..Default::default() };
-                preserved = evidence::preserve(&mut tx, &scope, evidence::Trigger::ModerationRemoval, None).await?;
+                preserved = evidence::preserve(&mut tx, &state.evidence, &scope, evidence::Trigger::ModerationRemoval, None).await?;
                 let comments = sqlx::query_scalar::<_, Uuid>("SELECT id FROM comments WHERE post_id = $1")
                     .bind(target_id)
                     .fetch_all(&mut *tx)

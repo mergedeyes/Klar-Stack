@@ -437,10 +437,14 @@ export default function DatenschutzPage() {
             Team kann sie dann lesen. Das ist nötig, weil die verfassende
             Person eine Nachricht — auch mit ihrem Konto — für beide Seiten
             löschen kann und die Meldung sonst ins Leere liefe. Weitere
-            Nachrichten des Gesprächs sehen wir nicht. Die Kopie liegt in einem
-            gesonderten, nicht öffentlich erreichbaren Speicher bei Bunny.net
-            in Deutschland, Bilder darin verschlüsselt; nur unser Moderationsteam hat Zugriff, und jeder
-            Zugriff wird mit Person, Zeitpunkt und Grund protokolliert.
+            Nachrichten des Gesprächs sehen wir nicht. Bilder der Kopie liegen
+            in einem gesonderten, nicht öffentlich erreichbaren Speicher bei
+            Bunny.net in Deutschland, Texte in unserer Datenbank, ebenfalls bei
+            Bunny.net; beides ist verschlüsselt, und lesbar macht es nur der
+            Schlüssel, den allein Klar verwahrt — nicht in der Datenbank und
+            nicht in ihren Sicherungskopien. Nur unser Moderationsteam hat
+            Zugriff, und jeder Zugriff wird mit Person, Zeitpunkt und Grund
+            protokolliert.
             Rechtsgrundlage ist Art. 6 Abs. 1 lit. c und f DSGVO; das Recht
             auf Löschung ist insoweit nach Art. 17 Abs. 3 lit. e DSGVO
             eingeschränkt. Erweist sich die Meldung als unbegründet oder hat

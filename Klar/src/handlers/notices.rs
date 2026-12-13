@@ -221,7 +221,7 @@ pub async fn create_notice(
     .db_err_ctx("Failed to store notice", "Database error")?;
 
     let preserved = if evidence::preserves(target_type, &input.reason) {
-        evidence::capture(&mut tx, target_type, target_id, evidence::Cause::Reported, None).await?
+        evidence::capture(&mut tx, &state.evidence, target_type, target_id, evidence::Cause::Reported, None).await?
     } else {
         evidence::Preserved::default()
     };

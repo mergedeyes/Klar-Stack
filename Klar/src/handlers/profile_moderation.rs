@@ -170,7 +170,7 @@ pub async fn remove_from_profile(
     let mut preserved = evidence::Preserved::default();
     if let Some(v) = classified {
         preserved.extend(
-            evidence::preserve_classified(&mut tx, "user", user_id, v.reason, v.authority_report.as_db(), auth.user_id).await?,
+            evidence::preserve_classified(&mut tx, &state.evidence, "user", user_id, v.reason, v.authority_report.as_db(), auth.user_id).await?,
         );
     }
 
@@ -214,7 +214,7 @@ pub async fn remove_from_profile(
         );
     }
 
-    let recorded = moderation::record_decision(&mut tx, NewDecision {
+    let recorded = moderation::record_decision(&mut tx, &state.evidence, NewDecision {
         decided_by: Some(auth.user_id),
         report_ids: report_ids.clone(),
         source,

@@ -23,7 +23,7 @@ use uuid::Uuid;
 
 use crate::auth::AuthUser;
 use crate::errors::AppError;
-use crate::evidence::log_event;
+use crate::evidence::{self, log_event};
 use crate::handlers::auth::AppState;
 use crate::handlers::reports::require_admin;
 use crate::utils::DbResultExt;
@@ -244,20 +244,21 @@ pub async fn open_evidence(
     .await
     .db_err("Database error")?;
 
-    let versions = sqlx::query_as::<_, (Uuid, DateTime<Utc>, String, serde_json::Value)>(
-        "SELECT id, captured_at, cause, content FROM evidence_versions WHERE evidence_id = $1 ORDER BY captured_at, id",
+    let versions = sqlx::query_as::<_, (Uuid, DateTime<Utc>, String, Option<Vec<u8>>, Option<serde_json::Value>)>(
+        "SELECT id, captured_at, cause, sealed, content FROM evidence_versions WHERE evidence_id = $1 ORDER BY captured_at, id",
     )
     .bind(evidence_id)
     .fetch_all(&mut *conn)
     .await
     .db_err("Database error")?
     .into_iter()
-    .map(|(id, captured_at, cause, content)| {
+    .map(|(id, captured_at, cause, sealed, content)| {
+        let content = evidence::open_content(&state.evidence, id, sealed.as_deref(), content)?;
         let (own, rest): (Vec<_>, Vec<_>) = files.drain(..).partition(|f| f.version_id == id);
         files = rest;
-        EvidenceVersion { id, captured_at, cause, content, files: own }
+        Ok(EvidenceVersion { id, captured_at, cause, content, files: own })
     })
-    .collect();
+    .collect::<Result<Vec<_>, AppError>>()?;
 
     let reports = sqlx::query_as::<_, EvidenceReport>(
         r#"

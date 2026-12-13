@@ -205,7 +205,7 @@ pub async fn edit_comment(
     .db_err("Failed to edit comment")?;
 
     // A comment under a likely-illegal report keeps a version per edit.
-    let preserved = evidence::capture(&mut tx, "comment", comment_id, evidence::Cause::Edited, Some(auth.user_id)).await?;
+    let preserved = evidence::capture(&mut tx, &state.evidence, "comment", comment_id, evidence::Cause::Edited, Some(auth.user_id)).await?;
     tx.commit().await.db_err_ctx("Failed to commit transaction", "Database error")?;
     evidence::finish(&state, preserved, Vec::new()).await;
 
@@ -250,7 +250,7 @@ pub async fn delete_comment(
     // A reported comment (or reply under it) is preserved as evidence
     // before it goes; see evidence.rs.
     let scope = evidence::Scope { comments: vec![comment_id], ..Default::default() };
-    let preserved = evidence::preserve(&mut tx, &scope, evidence::Trigger::UserDeletion, Some(auth.user_id)).await?;
+    let preserved = evidence::preserve(&mut tx, &state.evidence, &scope, evidence::Trigger::UserDeletion, Some(auth.user_id)).await?;
 
     // Replies cascade-delete with their parent (parent_comment_id ON DELETE
     // CASCADE), so comment_count must drop by the whole deleted subtree's

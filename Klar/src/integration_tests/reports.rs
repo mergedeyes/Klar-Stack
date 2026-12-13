@@ -243,14 +243,12 @@ async fn reported_messages_are_preserved_with_context_and_outlive_their_sender(p
     let spam_report = app.report(&bob, "message", message(&spam), "spam").await;
 
     // Every message report is preserved, with the ten messages before it.
-    let context = app
-        .scalar(&format!(
-            "SELECT jsonb_array_length(v.content->'context') FROM evidence_versions v JOIN evidence_records e ON e.id = v.evidence_id
-             WHERE e.target_id = '{}'",
-            message(&threat)
-        ))
-        .await;
-    assert_eq!(context.as_deref(), Some("10"));
+    let threat_evidence = app
+        .scalar(&format!("SELECT id FROM evidence_records WHERE target_id = '{}'", message(&threat)))
+        .await
+        .unwrap();
+    let context = app.evidence_contents(&threat_evidence).await[0]["context"].as_array().map(Vec::len);
+    assert_eq!(context, Some(10));
     assert!(app.scalar(&format!("SELECT id FROM evidence_records WHERE target_id = '{}'", message(&spam))).await.is_some());
 
     // The queue never shows a message's text; its evidence record does.

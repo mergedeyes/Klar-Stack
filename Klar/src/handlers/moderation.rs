@@ -280,7 +280,7 @@ pub async fn request_recheck(
     // Preserved again, like a new report: the copy from the first round
     // was purged with the dismissal.
     let preserved = if evidence::preserves(&target_type, &reason) {
-        evidence::capture(&mut tx, &target_type, target_id, evidence::Cause::Reported, Some(auth.user_id)).await?
+        evidence::capture(&mut tx, &state.evidence, &target_type, target_id, evidence::Cause::Reported, Some(auth.user_id)).await?
     } else {
         evidence::Preserved::default()
     };
