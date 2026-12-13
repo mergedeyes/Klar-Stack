@@ -1,7 +1,8 @@
 # klar-web
 
-The Next.js frontend of Klar. Setup, the checks CI runs and how to start the
-whole stack are in the [main README](../README.md); in short, from here:
+The Next.js frontend of Klar. Setup is described in
+[docs/installation.md](../docs/installation.md) and the checks CI runs in
+[Run the checks and tests](../docs/guides/checks-and-tests.md); in short, from here:
 
 ```sh
 npm install
