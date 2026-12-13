@@ -444,7 +444,7 @@
     "blockButton": "@{username} blockieren",
     "done": "Fertig",
     "why": "Warum meldest du das?",
-    "messageNote": "Wenn du eine Nachricht meldest, kann unser Team sie und die zehn Nachrichten davor lesen, und eine Kopie bleibt erhalten, auch wenn sie gelöscht wird.",
+    "messageNote": "Wenn du eine Nachricht meldest, kann unser Team sie und die Nachricht davor lesen (im Einzelfall mit Begründung auch die zehn davor), und eine Kopie bleibt erhalten, auch wenn sie gelöscht wird.",
     "details": "Weitere Angaben (optional)",
     "submitting": "Wird gesendet …",
     "submit": "Meldung senden"

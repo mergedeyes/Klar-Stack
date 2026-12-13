@@ -282,7 +282,7 @@ export default function AdminReportsPage() {
                     {!group.target_exists || group.evidence_content_deleted
                       ? "Deleted, preserved as evidence — review it there"
                       : group.target_type === "message"
-                        ? "Open the message and the ten before it (logged)"
+                        ? "Open the message and the one before it (logged)"
                         : "Evidence copy (as reported, with any edits since)"}
                   </Link>
                 )}

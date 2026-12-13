@@ -138,7 +138,7 @@ loads more as you scroll.
 - [ ] The same for the public notice form by email address (any capitalisation): the warning and the suspension arrive by email (MailHog), a notice is then refused unless it's about CSAM, and a rights claim from that address is refused; declining a rights claim offers the "manifestly unfounded" box
 - [ ] Removing makes the post or comment disappear for everyone, its author included; a removed comment with replies shows "Removed by moderation" in its place; an accepted objection brings the content back as it was
 - [ ] A post reported as CSAM and deleted by its author still gets a strike when the admin confirms the violation from the evidence copy; a spam report on a post its author deleted closes as "Content no longer available"
-- [ ] A reported chat message appears in the queue without its text; its evidence record shows it with the ten messages before it; "Delete message" removes it for both sides; the evidence survives the sender deleting the message or the account
+- [ ] A reported chat message appears in the queue without its text; its evidence record shows it with the message before it; "Delete message" removes it for both sides; the evidence survives the sender deleting the message or the account
 - [ ] An objection to an automatic warning shows on the report card; dismissing asks for an answer and accepts the objection, removing marks it as replaced and the author can object to the removal
 - [ ] Settings → Moderation shows each report's outcome ("action was taken against the account", "content no longer available", …); a dismissed report can be sent back once with a note and comes back in the queue as "Re-check requested"
 - [ ] "Decide on the account" on an account report opens its standing page: a measure without strikes needs an explanation, which appears in the user's statement (with no score); the report closes as "action was taken against the account"
@@ -153,6 +153,7 @@ loads more as you scroll.
 - [ ] A report for a likely-illegal reason immediately creates a record under `/admin/evidence` with the reported state (the report in the queue links to it); a spam report creates nothing
 - [ ] Editing the reported item (caption, comment, bio, avatar) adds a version to the timeline; deleting it (as admin, as its author, or with the account) keeps the record and marks it deleted
 - [ ] Opening an evidence record or one of its files asks for a reason, and the audit trail shows exactly one entry per action
+- [ ] An evidence record shows who wrote the item but no email address or registration date; "Add account data" (with a reason) shows them, and on a reported message "Add earlier messages" shows the ten before it; each appears in the audit trail with its reason, works only once, and fails once the account or message is gone
 - [ ] The preserved text shows in the opened record, but not in the database: `SELECT count(*) FROM evidence_versions WHERE content IS NOT NULL` is 0 (after a deploy, the backend log says how many older versions the first sweep sealed)
 - [ ] Dismissing the last report on preserved content purges the record at the next sweep; a legal hold stops the purge
 - [ ] A removal, automatic hide or warning gives the author a "Klar" notice in the bell and an email linking to the statement; a CSAM statement only arrives after an admin sends it from `/admin/moderation`

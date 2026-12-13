@@ -87,8 +87,9 @@ export default function TransparenzPage() {
               Nachrichteninhalt, Zeitstempel, Lesestatus und Emoji-Reaktionen.
               Nachrichten sind nur für die beiden Gesprächspartner sichtbar —
               außer eine von beiden meldet eine Nachricht: Dann kann unser
-              Team sie und die zehn Nachrichten davor lesen (siehe
-              „Moderation und Sicherheit“).
+              Team sie und die Nachricht davor lesen, im Einzelfall mit
+              Begründung auch die zehn davor (siehe „Moderation und
+              Sicherheit“).
             </p>
           </div>
 
@@ -231,9 +232,12 @@ export default function TransparenzPage() {
           <div className="mb-4">
             <h3 className="mb-1 font-semibold">Gemeldete Direktnachrichten</h3>
             <p>
-              Meldest du eine Nachricht, sichern wir sie und die zehn
-              Nachrichten davor, damit unser Team versteht, worauf sie
-              antwortete — weitere Nachrichten des Gesprächs sehen wir nicht.
+              Meldest du eine Nachricht, sichern wir sie und die Nachricht
+              davor, damit unser Team versteht, worauf sie antwortete. Reicht
+              das im Einzelfall nicht, kann unser Team mit protokollierter
+              Begründung die zehn Nachrichten davor hinzunehmen, solange es
+              sie noch gibt — weitere Nachrichten des Gesprächs sehen wir
+              nicht.
               Die Kopie bleibt, auch wenn die verfassende Person die Nachricht
               oder ihr Konto löscht; sonst könnte sie Belästigung einfach
               verschwinden lassen. Jeder Blick unseres Teams darauf wird

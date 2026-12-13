@@ -154,7 +154,8 @@ export default function NutzungsbedingungenPage() {
             Aufnahmen ohne Einwilligung, Darstellung sexuellen Missbrauchs von
             Minderjährigen, Betrug, illegale Waren, Identitätsdiebstahl oder
             sonstige Verstöße). Meldest du eine Direktnachricht, kann unser
-            Team sie und die zehn Nachrichten davor lesen. Rechtswidrige
+            Team sie und die Nachricht davor lesen, im Einzelfall mit
+            Begründung auch die zehn Nachrichten davor. Rechtswidrige
             Inhalte kann jede Person, auch ohne Konto, über das Formular{" "}
             <a href="/notices" className="underline">„Rechtswidrige Inhalte melden“</a>{" "}
             melden.

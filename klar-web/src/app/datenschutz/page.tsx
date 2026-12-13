@@ -426,15 +426,19 @@ export default function DatenschutzPage() {
             späteren Änderung daran. Die Kopie bleibt auch erhalten, wenn der
             Inhalt gelöscht wird — durch unsere Moderation, durch die
             verfassende Person selbst oder mit ihrem Konto. Gesichert werden
-            nur der gemeldete Inhalt selbst einschließlich Bildern, die
-            Kontodaten der verfassenden Person (Nutzer-ID, Nutzername,
-            Anzeigename, E-Mail-Adresse, Registrierungsdatum) und der
+            nur der gemeldete Inhalt selbst einschließlich Bildern, wer ihn
+            verfasst hat (Nutzer-ID, Nutzername, Anzeigename) und der
             Zusammenhang (z. B. der kommentierte Beitrag) — keine weiteren
-            Kommentare oder Likes. Bei anderen
-            Meldegründen (z. B. Spam) wird nichts kopiert. Eine gemeldete
-            Direktnachricht sichern wir unabhängig vom Grund, zusammen mit den
-            zehn Nachrichten davor (von beiden Seiten) als Zusammenhang; unser
-            Team kann sie dann lesen. Das ist nötig, weil die verfassende
+            Kommentare oder Likes. E-Mail-Adresse und Registrierungsdatum der
+            verfassenden Person nimmt unser Team nur im Einzelfall hinzu, wenn
+            der Fall sie erfordert (etwa für die Anfrage einer Behörde), mit
+            protokollierter Begründung und nur, solange das Konto besteht. Bei
+            anderen Meldegründen (z. B. Spam) wird nichts kopiert. Eine
+            gemeldete Direktnachricht sichern wir unabhängig vom Grund,
+            zusammen mit der Nachricht davor als Zusammenhang; unser Team kann
+            sie dann lesen. Reicht das zur Beurteilung nicht, kann unser Team
+            im Einzelfall mit protokollierter Begründung die zehn Nachrichten
+            davor (von beiden Seiten) hinzunehmen, solange es sie noch gibt. Das ist nötig, weil die verfassende
             Person eine Nachricht — auch mit ihrem Konto — für beide Seiten
             löschen kann und die Meldung sonst ins Leere liefe. Weitere
             Nachrichten des Gesprächs sehen wir nicht. Bilder der Kopie liegen

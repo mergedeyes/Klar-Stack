@@ -242,13 +242,13 @@ async fn reported_messages_are_preserved_with_context_and_outlive_their_sender(p
     let threat_report = app.report(&bob, "message", message(&threat), "harassment").await;
     let spam_report = app.report(&bob, "message", message(&spam), "spam").await;
 
-    // Every message report is preserved, with the ten messages before it.
+    // Every message report is preserved, with the message before it.
     let threat_evidence = app
         .scalar(&format!("SELECT id FROM evidence_records WHERE target_id = '{}'", message(&threat)))
         .await
         .unwrap();
     let context = app.evidence_contents(&threat_evidence).await[0]["context"].as_array().map(Vec::len);
-    assert_eq!(context, Some(10));
+    assert_eq!(context, Some(1));
     assert!(app.scalar(&format!("SELECT id FROM evidence_records WHERE target_id = '{}'", message(&spam))).await.is_some());
 
     // The queue never shows a message's text; its evidence record does.
