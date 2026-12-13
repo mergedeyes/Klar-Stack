@@ -1,0 +1,17 @@
+-- no-transaction
+-- Rewrites evidence_versions without the old row versions that still hold
+-- preserved text in plain text. Since migration 20261213000000 the text is
+-- encrypted: the sweeper (evidence.rs, seal_plaintext) replaced every
+-- plaintext `content` with `sealed`. But an UPDATE leaves the old row
+-- version in the table's files until its space happens to be reused, and
+-- plain VACUUM only marks that space free. VACUUM FULL writes a fresh copy
+-- of the table (and of its TOAST table) and deletes the old files.
+--
+-- VACUUM can't run inside a transaction, hence `-- no-transaction` on the
+-- first line. It must also stay the only statement in this file: Postgres
+-- runs several statements sent together as one transaction.
+--
+-- The table is locked while it is rewritten, which for a table this small
+-- takes a moment. Database backups taken before the encryption keep the
+-- plain text until they are deleted after 14 days.
+VACUUM FULL evidence_versions;

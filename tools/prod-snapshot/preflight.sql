@@ -53,3 +53,22 @@ SELECT
     (SELECT COUNT(*) FROM comments WHERE char_length(body) > 2000)     AS comment_over_2000,
     (SELECT COUNT(*) FROM messages WHERE char_length(body) > 2000)     AS message_over_2000,
     (SELECT COUNT(*) FROM messages WHERE btrim(body) = '')             AS empty_messages;
+
+-- Preserved text has been encrypted since migration 20261213000000: the
+-- backend's sweep seals every version stored in plain text (evidence.rs,
+-- seal_plaintext). The backend only logs that to its live log, so this is
+-- where to check that the sweep has run on production.
+SELECT EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_name = 'evidence_versions' AND column_name = 'sealed'
+) AS has_sealed_evidence \gset
+
+\echo '── Evidence text stored unencrypted (plaintext_versions should be 0)'
+\if :has_sealed_evidence
+SELECT
+    COUNT(*) FILTER (WHERE content IS NOT NULL)           AS plaintext_versions,
+    COUNT(*)                                              AS versions
+FROM evidence_versions;
+\else
+\echo '   (no sealed column yet: this backup predates migration 20261213000000)'
+\endif

@@ -154,7 +154,7 @@ loads more as you scroll.
 - [ ] Editing the reported item (caption, comment, bio, avatar) adds a version to the timeline; deleting it (as admin, as its author, or with the account) keeps the record and marks it deleted
 - [ ] Opening an evidence record or one of its files asks for a reason, and the audit trail shows exactly one entry per action
 - [ ] An evidence record shows who wrote the item but no email address or registration date; "Add account data" (with a reason) shows them, and on a reported message "Add earlier messages" shows the ten before it; each appears in the audit trail with its reason, works only once, and fails once the account or message is gone
-- [ ] The preserved text shows in the opened record, but not in the database: `SELECT count(*) FROM evidence_versions WHERE content IS NOT NULL` is 0 (after a deploy, the backend log says how many older versions the first sweep sealed)
+- [ ] The preserved text shows in the opened record, but not in the database: `SELECT count(*) FROM evidence_versions WHERE content IS NOT NULL` is 0 (for production, `tools/prod-snapshot/snapshot.sh refresh` prints this count from the latest backup as `plaintext_versions`)
 - [ ] Dismissing the last report on preserved content purges the record at the next sweep; a legal hold stops the purge
 - [ ] A removal, automatic hide or warning gives the author a "Klar" notice in the bell and an email linking to the statement; a CSAM statement only arrives after an admin sends it from `/admin/moderation`
 - [ ] The author can object once from the statement page; the admin's answer shows up there and in the bell; the reporter sees the outcome under Settings → Moderation
