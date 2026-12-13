@@ -204,6 +204,7 @@ written reason, which is logged.
 | `GET /admin/evidence` | Evidence records, newest first, without content. |
 | `POST /admin/evidence/{evidence_id}/open` | Opens a record with its content and audit trail. |
 | `POST /admin/evidence/{evidence_id}/files/{file_id}` | One preserved file. |
+| `POST /admin/evidence/{evidence_id}/supplement` | Adds the author's email address and registration date, or for a message the ten before it, to one record. |
 | `POST /admin/evidence/{evidence_id}/hold` | Sets or lifts a legal hold, which keeps the record past its retention. |
 | `POST /admin/evidence/{evidence_id}/authority-report` | Records that, when and to whom the content was reported, such as CSAM to the BKA. |
 

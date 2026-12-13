@@ -145,8 +145,12 @@ unfounded*. Only those count; a report made in good faith that found nothing nev
 Reported content that is likely illegal is copied at once into an *evidence record*, so that
 deleting it doesn't destroy the evidence. Every later edit adds a version.
 
-- **What is copied**: the content and its author for the reasons marked above; for a direct
-  message, the message and the ten before it as context.
+- **What is copied**: the content and who wrote it (username and display name, no email
+  address) for the reasons marked above; for a direct message, the message and the one before it
+  as context.
+- **Added on request**: an admin can add the author's email address and registration date, or
+  for a direct message the ten messages before it. Each takes a written reason, can be added once
+  per record, and only while the data still exists.
 - **Storage**: files in a storage zone without a public address, text in the database. Both are
   encrypted with AES-256-GCM, and the key exists only in the backend's settings.
 - **Access**: only admins, and every opening takes a written reason that is logged with who and
