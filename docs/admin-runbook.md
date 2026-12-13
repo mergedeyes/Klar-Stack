@@ -40,8 +40,13 @@ then high (shown behind a warning), then the rest.
   "Confirm violation" decides on that copy, so deleting doesn't escape the
   strike.
 - **Direct messages** are never shown in the queue. Open the evidence copy
-  (the message and the ten before it); reading it is logged. "Delete
-  message" deletes it for both sides.
+  (the message and the one before it); reading it is logged. If that isn't
+  enough to judge it, "Add earlier messages" in the record adds the ten
+  before it, with your reason. "Delete message" deletes it for both sides.
+- **Account data**: an evidence copy names the author but holds no email
+  address or registration date. Add them in the record ("Add account data")
+  only when the case needs them, e.g. an authority's request, while the
+  account still exists. The reason is logged; the data goes with the record.
 - **Accounts**: "Decide on the account" opens its standing page with the
   reports attached; a measure or a removal from the profile there answers
   them. "Review account" opens the activity review; a lock or bot ban there

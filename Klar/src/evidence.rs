@@ -2,12 +2,14 @@
 //!
 //! When content gets its first report for a likely-illegal reason, an
 //! evidence record is opened and the reported state is captured at once:
-//! the item itself (with its images), its author and, for comments, what it
-//! replied to -- nothing more, no likes, no other comments. A reported
-//! direct message is preserved whatever the reason, with the ten messages
-//! before it as context: its sender can delete it, or their account, at any
-//! time, which erases it for the recipient too, and the team could otherwise
-//! never see what was reported. From then on,
+//! the item itself (with its images), who wrote it (id, username, display
+//! name) and, for comments, what it replied to -- nothing more, no likes, no
+//! other comments, no email address. A reported direct message is preserved
+//! whatever the reason, with the message before it as context: its sender
+//! can delete it, or their account, at any time, which erases it for the
+//! recipient too, and the team could otherwise never see what was reported.
+//! An admin can add more to a single record, with a reason and only while
+//! the data still exists (`supplement`). From then on,
 //! while the record is open, every edit of the item adds a version, and
 //! deleting it (by moderation, by its author or with the account) only
 //! marks the record, since the evidence is already safe. Reports for other
@@ -161,10 +163,33 @@ impl Preserved {
     }
 }
 
+/// Who wrote the item. The email address and registration date are only
+/// added with a supplement (`Supplement::Account`).
 fn author_json(user_id_col: &str) -> String {
     format!(
-        "(SELECT jsonb_build_object('id', u.id, 'username', u.username, 'display_name', u.display_name, \
-         'email', u.email, 'created_at', u.created_at) FROM users u WHERE u.id = {user_id_col})"
+        "(SELECT jsonb_build_object('id', u.id, 'username', u.username, 'display_name', u.display_name) \
+         FROM users u WHERE u.id = {user_id_col})"
+    )
+}
+
+/// Earlier messages kept with a reported message by default: the one it
+/// most likely answered.
+const MESSAGE_CONTEXT: i64 = 1;
+/// Earlier messages an admin can add with `Supplement::Context`.
+pub const SUPPLEMENT_CONTEXT: i64 = 10;
+
+/// The messages before message $1 in its conversation (both sides), oldest
+/// first, at most `limit`.
+fn message_context_sql(limit: i64) -> String {
+    format!(
+        r#"
+        COALESCE((
+            SELECT jsonb_agg(jsonb_build_object('id', x.id, 'sender_id', x.sender_id, 'body', x.body,
+                'created_at', x.created_at, 'edited_at', x.edited_at) ORDER BY x.created_at, x.id)
+            FROM (SELECT p.id, p.sender_id, p.body, p.created_at, p.edited_at FROM messages p
+                  WHERE p.conversation_id = m.conversation_id AND (p.created_at, p.id) < (m.created_at, m.id)
+                  ORDER BY p.created_at DESC, p.id DESC LIMIT {limit}) x), '[]'::jsonb)
+        "#
     )
 }
 
@@ -197,8 +222,8 @@ fn snapshot_sql(target_type: &str) -> String {
             "#,
             author = author_json("c.user_id"),
         ),
-        // The message, its sender, and the ten messages before it in the
-        // conversation (both sides), so whoever reviews it sees what it
+        // The message, its sender, and the message before it in the
+        // conversation (either side), so whoever reviews it sees what it
         // answered. Nothing else of the conversation is copied.
         "message" => format!(
             r#"
@@ -209,21 +234,17 @@ fn snapshot_sql(target_type: &str) -> String {
                 'author', {author},
                 'recipient_id', (SELECT CASE WHEN c.user1_id = m.sender_id THEN c.user2_id ELSE c.user1_id END
                                  FROM conversations c WHERE c.id = m.conversation_id),
-                'context', COALESCE((
-                    SELECT jsonb_agg(jsonb_build_object('id', x.id, 'sender_id', x.sender_id, 'body', x.body,
-                        'created_at', x.created_at, 'edited_at', x.edited_at) ORDER BY x.created_at, x.id)
-                    FROM (SELECT p.id, p.sender_id, p.body, p.created_at, p.edited_at FROM messages p
-                          WHERE p.conversation_id = m.conversation_id AND (p.created_at, p.id) < (m.created_at, m.id)
-                          ORDER BY p.created_at DESC, p.id DESC LIMIT 10) x), '[]'::jsonb))
+                'context', {context})
             FROM messages m WHERE m.id = $1
             "#,
             author = author_json("m.sender_id"),
+            context = message_context_sql(MESSAGE_CONTEXT),
         ),
         _ => format!(
             r#"
             SELECT jsonb_build_object(
                 'profile', jsonb_build_object('id', u0.id, 'username', u0.username,
-                    'display_name', u0.display_name, 'bio', u0.bio, 'created_at', u0.created_at),
+                    'display_name', u0.display_name, 'bio', u0.bio),
                 'author', {author})
             FROM users u0 WHERE u0.id = $1
             "#,
@@ -468,6 +489,15 @@ fn seal_content(cipher: &EvidenceCipher, version_id: Uuid, content: &serde_json:
     cipher.encrypt(&version_location(version_id), &plain)
 }
 
+fn require_cipher(evidence: &EvidenceStorage) -> Result<&EvidenceCipher, AppError> {
+    evidence.cipher().ok_or_else(|| AppError::internal("Evidence encryption key is not configured"))
+}
+
+fn open_sealed(evidence: &EvidenceStorage, location: &str, sealed: &[u8]) -> Result<serde_json::Value, AppError> {
+    let plain = require_cipher(evidence)?.decrypt(location, sealed)?;
+    serde_json::from_slice(&plain).map_err(|_| AppError::internal("Evidence: decoding preserved data failed"))
+}
+
 /// A version's preserved content: decrypted, or as stored if it was
 /// written without a key and the sweeper hasn't sealed it yet.
 pub fn open_content(
@@ -477,16 +507,149 @@ pub fn open_content(
     content: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, AppError> {
     match (sealed, content) {
-        (Some(sealed), _) => {
-            let cipher = evidence
-                .cipher()
-                .ok_or_else(|| AppError::internal("Evidence encryption key is not configured"))?;
-            let plain = cipher.decrypt(&version_location(version_id), sealed)?;
-            serde_json::from_slice(&plain).map_err(|_| AppError::internal("Evidence: decoding the version failed"))
-        }
+        (Some(sealed), _) => open_sealed(evidence, &version_location(version_id), sealed),
         (None, Some(content)) => Ok(content),
         (None, None) => Err(AppError::internal("Evidence version has no content")),
     }
+}
+
+fn supplement_location(supplement_id: Uuid) -> String {
+    format!("evidence_supplements/{supplement_id}")
+}
+
+/// A supplement's content (always sealed: adding one needs the key).
+pub fn open_supplement(evidence: &EvidenceStorage, supplement_id: Uuid, sealed: &[u8]) -> Result<serde_json::Value, AppError> {
+    open_sealed(evidence, &supplement_location(supplement_id), sealed)
+}
+
+/// What an admin can add to one record beyond the default copy.
+#[derive(Clone, Copy, Debug, serde::Deserialize, serde::Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Supplement {
+    /// The author's email address and registration date, e.g. to answer an
+    /// authority's request or to identify the account.
+    Account,
+    /// For a reported message: the `SUPPLEMENT_CONTEXT` messages before it.
+    Context,
+}
+
+impl Supplement {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Supplement::Account => "account",
+            Supplement::Context => "context",
+        }
+    }
+}
+
+/// Adds a supplement to an open or decided (not purged) record, read from
+/// the live data, sealed, and logged as 'supplemented' with the admin's
+/// reason and what was added. Refused once the data is gone: nothing is
+/// kept just in case. Returns the new supplement's id.
+pub async fn supplement(
+    tx: &mut PgConnection,
+    evidence: &EvidenceStorage,
+    evidence_id: Uuid,
+    kind: Supplement,
+    reason: &str,
+    admin_id: Uuid,
+) -> Result<Uuid, AppError> {
+    let cipher = require_cipher(evidence)?;
+
+    let (target_type, target_id) = sqlx::query_as::<_, (String, Uuid)>(
+        "SELECT target_type::text, target_id FROM evidence_records WHERE id = $1 AND purged_at IS NULL FOR UPDATE",
+    )
+    .bind(evidence_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .db_err("Database error")?
+    .ok_or_else(|| AppError::not_found("Evidence record not found or already purged"))?;
+
+    let exists = sqlx::query_scalar::<_, bool>(
+        "SELECT EXISTS(SELECT 1 FROM evidence_supplements WHERE evidence_id = $1 AND kind = $2)",
+    )
+    .bind(evidence_id)
+    .bind(kind.as_str())
+    .fetch_one(&mut *tx)
+    .await
+    .db_err("Database error")?;
+    if exists {
+        return Err(AppError::conflict("This has already been added to the record"));
+    }
+
+    let content = match kind {
+        Supplement::Account => {
+            let author = sqlx::query_scalar::<_, Option<Uuid>>(
+                "SELECT author_id FROM evidence_versions WHERE evidence_id = $1 ORDER BY captured_at DESC, id DESC LIMIT 1",
+            )
+            .bind(evidence_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .db_err("Database error")?
+            .flatten();
+            let account = match author {
+                Some(author) => sqlx::query_scalar::<_, serde_json::Value>(
+                    "SELECT jsonb_build_object('id', id, 'username', username, 'email', email, 'created_at', created_at) \
+                     FROM users WHERE id = $1",
+                )
+                .bind(author)
+                .fetch_optional(&mut *tx)
+                .await
+                .db_err("Database error")?,
+                None => None,
+            };
+            let account = account.ok_or_else(|| AppError::conflict("The account no longer exists, so its data can't be added"))?;
+            json!({ "account": account })
+        }
+        Supplement::Context => {
+            if target_type != "message" {
+                return Err(AppError::bad_request("Earlier messages can only be added to a reported message"));
+            }
+            let context = sqlx::query_scalar::<_, serde_json::Value>(&format!(
+                "SELECT {} FROM messages m WHERE m.id = $1",
+                message_context_sql(SUPPLEMENT_CONTEXT)
+            ))
+            .bind(target_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .db_err("Database error")?
+            .ok_or_else(|| AppError::conflict("The message no longer exists, so no earlier messages can be added"))?;
+            json!({ "context": context })
+        }
+    };
+
+    let supplement_id = sqlx::query_scalar::<_, Uuid>("SELECT uuid_generate_v7()")
+        .fetch_one(&mut *tx)
+        .await
+        .db_err("Database error")?;
+    let plain = serde_json::to_vec(&content).map_err(|_| AppError::internal("Evidence: encoding the supplement failed"))?;
+    let sealed = cipher.encrypt(&supplement_location(supplement_id), &plain)?;
+    sqlx::query(
+        r#"
+        INSERT INTO evidence_supplements (id, evidence_id, kind, captured_by, reason, sealed)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        "#,
+    )
+    .bind(supplement_id)
+    .bind(evidence_id)
+    .bind(kind.as_str())
+    .bind(admin_id)
+    .bind(reason)
+    .bind(sealed)
+    .execute(&mut *tx)
+    .await
+    .db_err_ctx("Evidence: saving supplement failed", "Database error")?;
+
+    // What was added, so the trail shows the scope; it is deleted with the
+    // record when that is purged.
+    let scope = match kind {
+        Supplement::Account => json!({ "kind": "account" }),
+        Supplement::Context => {
+            json!({ "kind": "context", "messages": content["context"].as_array().map_or(0, Vec::len) })
+        }
+    };
+    log_event(tx, evidence_id, Some(admin_id), "supplemented", Some(reason), Some(scope)).await?;
+    Ok(supplement_id)
 }
 
 /// Before a delete: marks (or, for older reports, creates) the evidence of
@@ -1056,7 +1219,8 @@ async fn retry_pending_copies(state: &AppState) {
 }
 
 /// Purges records whose retention has passed and that aren't on hold: the
-/// versions and files are deleted and a 'purged' event is logged.
+/// versions, supplements and files are deleted and a 'purged' event is
+/// logged.
 async fn purge_due(state: &AppState) {
     let due = match sqlx::query_scalar::<_, Uuid>(
         r#"
@@ -1134,6 +1298,11 @@ async fn purge(state: &AppState, evidence_id: Uuid) -> Result<(), AppError> {
         .await
         .db_err("Database error")?;
     sqlx::query("DELETE FROM evidence_versions WHERE evidence_id = $1")
+        .bind(evidence_id)
+        .execute(&mut *tx)
+        .await
+        .db_err("Database error")?;
+    sqlx::query("DELETE FROM evidence_supplements WHERE evidence_id = $1")
         .bind(evidence_id)
         .execute(&mut *tx)
         .await

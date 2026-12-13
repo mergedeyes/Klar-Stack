@@ -4,7 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { AlertTriangle, Lock, LockOpen } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
-import { adminEvidenceApi, type EvidenceDetail, type EvidenceEvent, type EvidenceFile, type EvidenceVersion } from "@/lib/api";
+import {
+  adminEvidenceApi,
+  type EvidenceDetail,
+  type EvidenceEvent,
+  type EvidenceFile,
+  type EvidenceSupplement,
+  type EvidenceSupplementKind,
+  type EvidenceVersion,
+} from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { SmartBackButton } from "@/components/SmartBackButton";
 import EvidenceStatus, { AuthorityReportBadge } from "@/components/EvidenceStatus";
@@ -15,6 +23,15 @@ interface Person {
   id: string;
   username: string;
   display_name: string | null;
+  // Only in records from before the copy was reduced; now an admin adds
+  // them per case (an "account" supplement).
+  email?: string;
+  created_at?: string;
+}
+// An "account" supplement.
+interface AccountData {
+  id: string;
+  username: string;
   email: string;
   created_at: string;
 }
@@ -29,11 +46,12 @@ interface ContextMessage {
 interface Snapshot {
   post?: { caption: string | null; created_at: string; edited_at: string | null };
   comment?: { body: string; created_at: string; edited_at: string | null };
-  profile?: { username: string; display_name: string | null; bio: string | null; created_at: string };
+  profile?: { username: string; display_name: string | null; bio: string | null };
   message?: { body: string; created_at: string; edited_at: string | null };
   // For a message: who received it.
   recipient_id?: string | null;
-  // A comment's post and parent; for a message, the ten messages before it.
+  // A comment's post and parent; for a message, the message before it
+  // (up to ten in older records).
   context?:
     | {
         post: { id: string; caption: string | null; author_id: string } | null;
@@ -64,6 +82,7 @@ const ACTION_LABELS: Record<string, string> = {
   file_viewed: "Viewed file",
   hold_set: "Legal hold set",
   hold_lifted: "Legal hold lifted",
+  supplemented: "Data added",
   authority_report_advised: "Report to authorities advised",
   authority_report: "Reported to authority",
   purged: "Purged",
@@ -71,6 +90,33 @@ const ACTION_LABELS: Record<string, string> = {
 
 const inputClass =
   "w-full rounded-md border border-input bg-transparent px-2 py-1.5 text-sm outline-none placeholder:text-muted-foreground focus:border-ring focus:ring-1 focus:ring-ring";
+
+function MessageList({ messages, senderId }: { messages: ContextMessage[]; senderId: string | undefined }) {
+  return (
+    <ol className="mt-2 space-y-1.5">
+      {messages.map((m) => (
+        <li key={m.id}>
+          <span className="text-xs text-muted-foreground">
+            {m.sender_id && m.sender_id === senderId ? "Sender" : "Recipient"} ·{" "}
+            {new Date(m.created_at).toLocaleString()}
+            {m.edited_at && " · edited"}
+          </span>
+          <p className="whitespace-pre-wrap">{m.body}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function AddedBy({ supplement }: { supplement: EvidenceSupplement }) {
+  return (
+    <p className="text-xs text-muted-foreground">
+      Added {new Date(supplement.captured_at).toLocaleString()} by{" "}
+      {supplement.captured_by_username ?? (supplement.captured_by ? `deleted account ${supplement.captured_by}` : "—")}:
+      {" "}&ldquo;{supplement.reason}&rdquo;
+    </p>
+  );
+}
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -107,6 +153,8 @@ export default function EvidenceDetailPage() {
   useEffect(() => () => Object.values(fileUrlsRef.current).forEach(URL.revokeObjectURL), []);
 
   const [holdReason, setHoldReason] = useState("");
+  const [accountReason, setAccountReason] = useState("");
+  const [contextReason, setContextReason] = useState("");
   const [authority, setAuthority] = useState("");
   const [reportedOn, setReportedOn] = useState(() => new Date().toLocaleDateString("sv-SE"));
   const [reference, setReference] = useState("");
@@ -162,6 +210,15 @@ export default function EvidenceDetailPage() {
     });
   };
 
+  const addSupplement = (kind: EvidenceSupplementKind, supplementReason: string, clear: () => void) =>
+    run(async () => {
+      const added = await adminEvidenceApi.supplement(id, kind, supplementReason);
+      setDetail((prev) => prev && { ...prev, supplements: [...prev.supplements, added] });
+      const messages = Array.isArray(added.content.context) ? added.content.context.length : undefined;
+      appendEvent("supplemented", supplementReason.trim(), messages === undefined ? { kind } : { kind, messages });
+      clear();
+    });
+
   const toggleHold = () =>
     run(async () => {
       if (!detail) return;
@@ -187,6 +244,10 @@ export default function EvidenceDetailPage() {
   if (authLoading || !user) return null;
 
   const firstAuthor = (detail?.versions[0]?.content as Snapshot | undefined)?.author ?? null;
+  const accountSupplement = detail?.supplements.find((s) => s.kind === "account");
+  const account = accountSupplement?.content.account as AccountData | undefined;
+  const contextSupplement = detail?.supplements.find((s) => s.kind === "context");
+  const earlierMessages = contextSupplement?.content.context as ContextMessage[] | undefined;
   const isCsam = detail?.reasons.includes("csam") ?? false;
 
   return (
@@ -312,18 +373,7 @@ export default function EvidenceDetailPage() {
                       <summary className="cursor-pointer text-muted-foreground">
                         The {thread.length} message{thread.length === 1 ? "" : "s"} before it
                       </summary>
-                      <ol className="mt-2 space-y-1.5">
-                        {thread.map((m) => (
-                          <li key={m.id}>
-                            <span className="text-xs text-muted-foreground">
-                              {m.sender_id && m.sender_id === snap.author?.id ? "Sender" : "Recipient"} ·{" "}
-                              {new Date(m.created_at).toLocaleString()}
-                              {m.edited_at && " · edited"}
-                            </span>
-                            <p className="whitespace-pre-wrap">{m.body}</p>
-                          </li>
-                        ))}
-                      </ol>
+                      <MessageList messages={thread} senderId={snap.author?.id} />
                     </details>
                   )}
                   {snap.profile && (
@@ -363,9 +413,74 @@ export default function EvidenceDetailPage() {
               <Section title="Author when reported">
                 <Field label="Username">{firstAuthor.username}</Field>
                 <Field label="Display name">{firstAuthor.display_name ?? "—"}</Field>
-                <Field label="Email">{firstAuthor.email}</Field>
                 <Field label="User ID"><code className="text-xs">{firstAuthor.id}</code></Field>
-                <Field label="Registered">{new Date(firstAuthor.created_at).toLocaleString()}</Field>
+                {firstAuthor.email && <Field label="Email">{firstAuthor.email}</Field>}
+                {firstAuthor.created_at && <Field label="Registered">{new Date(firstAuthor.created_at).toLocaleString()}</Field>}
+              </Section>
+            )}
+
+            {/* Email and registration date aren't part of the copy; they're
+                added per case, with a reason, while the account exists. */}
+            {account && accountSupplement ? (
+              <Section title="Account data">
+                <Field label="Email">{account.email}</Field>
+                <Field label="Registered">{new Date(account.created_at).toLocaleString()}</Field>
+                <AddedBy supplement={accountSupplement} />
+              </Section>
+            ) : !detail.purged_at && !firstAuthor?.email && (
+              <Section title="Add account data">
+                <p className="text-sm text-muted-foreground">
+                  Adds the author&apos;s email address and registration date to this record, only if the case needs
+                  them (e.g. an authority&apos;s request). Logged with your reason and deleted with the record; not
+                  possible once the account is gone.
+                </p>
+                <input
+                  value={accountReason}
+                  onChange={(e) => setAccountReason(e.target.value)}
+                  placeholder="Reason (e.g. request from BKA, Az. …)"
+                  maxLength={1000}
+                  className={inputClass}
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => addSupplement("account", accountReason, () => setAccountReason(""))}
+                  disabled={busy || !accountReason.trim()}
+                >
+                  Add account data
+                </Button>
+              </Section>
+            )}
+
+            {earlierMessages && contextSupplement ? (
+              <Section title={`The ${earlierMessages.length} message${earlierMessages.length === 1 ? "" : "s"} before it`}>
+                <div className="rounded-md bg-muted/30 p-2 text-sm">
+                  <MessageList messages={earlierMessages} senderId={firstAuthor?.id} />
+                </div>
+                <AddedBy supplement={contextSupplement} />
+              </Section>
+            ) : !detail.purged_at && detail.target_type === "message" && (
+              <Section title="Add earlier messages">
+                <p className="text-sm text-muted-foreground">
+                  The record keeps only the message before the reported one. If that isn&apos;t enough to judge
+                  it, this adds the ten messages before it. Logged with your reason and deleted with the record;
+                  not possible once the message is gone.
+                </p>
+                <input
+                  value={contextReason}
+                  onChange={(e) => setContextReason(e.target.value)}
+                  placeholder="Reason (why the earlier messages are needed)"
+                  maxLength={1000}
+                  className={inputClass}
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => addSupplement("context", contextReason, () => setContextReason(""))}
+                  disabled={busy || !contextReason.trim()}
+                >
+                  Add earlier messages
+                </Button>
               </Section>
             )}
 
@@ -435,6 +550,13 @@ export default function EvidenceDetailPage() {
                         : ev.action === "content_deleted"
                           ? TRIGGER_LABELS[ev.reason as keyof typeof TRIGGER_LABELS] ?? ev.reason
                           : <>&ldquo;{ev.reason}&rdquo;</>}
+                    </p>
+                  )}
+                  {ev.details && ev.action === "supplemented" && (
+                    <p className="text-muted-foreground">
+                      {ev.details.kind === "account"
+                        ? "Email address and registration date"
+                        : `${String(ev.details.messages)} earlier message${ev.details.messages === 1 ? "" : "s"}`}
                     </p>
                   )}
                   {ev.details && ev.action === "authority_report" && (

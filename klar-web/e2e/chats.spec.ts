@@ -69,7 +69,7 @@ test("a reported message reaches the team only through its evidence record, with
   await page.goto("/chats");
   await page.getByRole("button", { name: new RegExp(bob.username) }).click();
   await page.getByRole("button", { name: "Report message" }).last().click();
-  await expect(page.getByText(/read it and the ten messages before it/)).toBeVisible();
+  await expect(page.getByText(/read it and the message before it/)).toBeVisible();
   await page.getByLabel("Harassment or bullying").check();
   await page.getByRole("button", { name: "Submit report" }).click();
   await expect(page.getByText("Thanks — we'll review this.")).toBeVisible();
@@ -87,10 +87,22 @@ test("a reported message reaches the team only through its evidence record, with
   await expect(card).not.toContainText(threat);
 
   // Opening it takes a reason and shows the message with what came before.
-  await card.getByRole("link", { name: /Open the message and the ten before it/ }).click();
+  await card.getByRole("link", { name: /Open the message and the one before it/ }).click();
   await adminPage.getByLabel("Why are you opening this record?").fill("Reviewing a report");
   await adminPage.getByRole("button", { name: "Open", exact: true }).click();
   await expect(adminPage.getByText(threat)).toBeVisible();
   await adminPage.getByText("The 1 message before it").click();
   await expect(adminPage.getByText("Hallo Alice")).toBeVisible();
+
+  // No email address in the copy; earlier messages and account data only
+  // with a reason, each logged in the trail.
+  await expect(adminPage.getByText("Email", { exact: true })).toHaveCount(0);
+  await adminPage.getByPlaceholder("Reason (why the earlier messages are needed)").fill("Context for the threat");
+  await adminPage.getByRole("button", { name: "Add earlier messages" }).click();
+  await expect(adminPage.getByRole("heading", { name: "The 1 message before it" })).toBeVisible();
+  await adminPage.getByPlaceholder("Reason (e.g. request from BKA, Az. …)").fill("Police request");
+  await adminPage.getByRole("button", { name: "Add account data" }).click();
+  await expect(adminPage.getByRole("heading", { name: "Account data" })).toBeVisible();
+  await expect(adminPage.getByText("Email", { exact: true })).toBeVisible();
+  await expect(adminPage.getByText("Data added")).toHaveCount(2);
 });

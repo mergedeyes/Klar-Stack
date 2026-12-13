@@ -259,6 +259,77 @@ async fn copy_waits_for_evidence_storage_and_the_sweeper_finishes_it(pool: PgPoo
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn default_copy_is_minimal_and_admins_add_more_with_a_reason(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    let (alice, bob, admin) = (app.register("alice").await, app.register("bob").await, app.admin().await);
+    app.post(&alice, "/users/bob/follow", json!({})).await.ok();
+    app.post(&bob, "/users/alice/follow", json!({})).await.ok();
+    let mut sent = Vec::new();
+    for body in ["one", "two", "three", "You'll regret this"] {
+        let message = app.post(&alice, "/chats/send", json!({ "receiver_id": bob.id, "body": body })).await.ok().json();
+        sent.push(message["id"].as_str().unwrap().parse::<Uuid>().unwrap());
+    }
+    let threat = *sent.last().unwrap();
+    let report = app.report(&bob, "message", threat, "harassment").await;
+    let ev = record_for(&app, threat).await.unwrap();
+
+    // By default: who wrote it, but no email or registration date, and only
+    // the message before it.
+    let snapshot = &app.evidence_contents(&ev).await[0];
+    assert_eq!(snapshot["author"]["username"], "alice");
+    assert!(snapshot["author"].get("email").is_none() && snapshot["author"].get("created_at").is_none());
+    let context = snapshot["context"].as_array().unwrap();
+    assert_eq!(context.len(), 1);
+    assert_eq!(context[0]["body"], "three");
+
+    // Adding more takes an admin and a reason, once per kind.
+    let add = |kind: &str, reason: &str| json!({ "kind": kind, "reason": reason });
+    let path = format!("/admin/evidence/{ev}/supplement");
+    assert_eq!(app.post(&bob, &path, add("account", "x")).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(app.post(&admin, &path, add("account", " ")).await.status, StatusCode::BAD_REQUEST);
+    let account = app.post(&admin, &path, add("account", "BKA request, Az. 1")).await.ok().json();
+    assert_eq!(account["content"]["account"]["email"], "alice@example.test");
+    assert_eq!(account["reason"], "BKA request, Az. 1");
+    assert_eq!(app.post(&admin, &path, add("account", "again")).await.status, StatusCode::CONFLICT);
+    let earlier = app.post(&admin, &path, add("context", "threat needs the conversation")).await.ok().json();
+    assert_eq!(earlier["content"]["context"].as_array().map(Vec::len), Some(3));
+
+    // Encrypted at rest, shown when the record is opened, logged with what
+    // was added.
+    assert_eq!(
+        app.scalar(&format!(
+            "SELECT bool_and(substring(sealed FROM 1 FOR 4) = 'KLE1'::bytea \
+               AND position(convert_to('alice@example.test', 'UTF8') IN sealed) = 0) \
+             FROM evidence_supplements WHERE evidence_id = '{ev}'"
+        )).await.as_deref(),
+        Some("true")
+    );
+    let detail = app.post(&admin, &format!("/admin/evidence/{ev}/open"), json!({ "reason": "review" })).await.ok().json();
+    assert_eq!(detail["supplements"].as_array().map(Vec::len), Some(2));
+    assert_eq!(
+        app.scalar(&format!(
+            "SELECT string_agg(reason || ':' || (details->>'kind') || COALESCE(':' || (details->>'messages'), ''), ',' ORDER BY created_at, id) \
+             FROM evidence_events WHERE evidence_id = '{ev}' AND action = 'supplemented'"
+        )).await.as_deref(),
+        Some("BKA request, Az. 1:account,threat needs the conversation:context:3")
+    );
+
+    // Earlier messages only exist for messages; nothing once the data is gone.
+    let post = app.upload(&alice, "A post").await;
+    app.report(&bob, "post", post, "violence").await;
+    let post_ev = record_for(&app, post).await.unwrap();
+    let post_path = format!("/admin/evidence/{post_ev}/supplement");
+    assert_eq!(app.post(&admin, &post_path, add("context", "x")).await.status, StatusCode::BAD_REQUEST);
+    app.delete_account(&alice).await.ok();
+    assert_eq!(app.post(&admin, &post_path, add("account", "too late")).await.status, StatusCode::CONFLICT);
+
+    // Purging the record deletes what was added with it.
+    app.post(&admin, &format!("/admin/reports/{report}/dismiss"), json!({})).await.ok();
+    evidence::sweep(&app.state).await;
+    assert_eq!(app.count(&format!("SELECT 1 FROM evidence_supplements WHERE evidence_id = '{ev}'")).await, 0);
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn text_without_a_key_is_sealed_by_the_sweeper(pool: PgPool) {
     let app = TestApp::new(pool).await;
     let without = app.with_evidence(false).await;

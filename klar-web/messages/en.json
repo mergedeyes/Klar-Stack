@@ -444,7 +444,7 @@
     "blockButton": "Block @{username}",
     "done": "Done",
     "why": "Why are you reporting this?",
-    "messageNote": "Reporting a message lets our team read it and the ten messages before it, and keeps a copy even if it’s deleted.",
+    "messageNote": "Reporting a message lets our team read it and the message before it (in a single case, with a reason, the ten before it), and keeps a copy even if it’s deleted.",
     "details": "Additional details (optional)",
     "submitting": "Submitting…",
     "submit": "Submit report"

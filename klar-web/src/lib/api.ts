@@ -1081,11 +1081,28 @@ export interface EvidenceReport {
   reporter_id: string | null;
 }
 
+// What an admin added to one record beyond the default copy: the author's
+// email address and registration date ("account"), or a reported
+// message's earlier messages ("context").
+export type EvidenceSupplementKind = "account" | "context";
+
+export interface EvidenceSupplement {
+  id: string;
+  kind: EvidenceSupplementKind;
+  captured_at: string;
+  captured_by: string | null;
+  captured_by_username: string | null;
+  reason: string;
+  content: Record<string, unknown>;
+}
+
 export interface EvidenceDetail extends EvidenceSummary {
   decided_by: string | null;
   decision_note: string | null;
   // Oldest first; empty once purged.
   versions: EvidenceVersion[];
+  // Empty once purged.
+  supplements: EvidenceSupplement[];
   reports: EvidenceReport[];
   events: EvidenceEvent[];
 }
@@ -1110,6 +1127,12 @@ export const adminEvidenceApi = {
     if (!res.ok) throw new Error(errorMessage(await parseBody(res), res.status));
     return URL.createObjectURL(await res.blob());
   },
+  supplement: (id: string, kind: EvidenceSupplementKind, reason: string) =>
+    request<EvidenceSupplement>(
+      `/admin/evidence/${id}/supplement`,
+      { method: "POST", body: JSON.stringify({ kind, reason }) },
+      true
+    ),
   setHold: (id: string, hold: boolean, reason: string) =>
     request<EvidenceSummary>(
       `/admin/evidence/${id}/hold`,

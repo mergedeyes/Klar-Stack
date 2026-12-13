@@ -103,6 +103,20 @@ pub struct EvidenceVersion {
     pub files: Vec<EvidenceFile>,
 }
 
+/// Data an admin added to the record beyond the default copy
+/// (evidence::supplement).
+#[derive(Debug, Serialize)]
+pub struct EvidenceSupplement {
+    pub id: Uuid,
+    /// "account" or "context".
+    pub kind: String,
+    pub captured_at: DateTime<Utc>,
+    pub captured_by: Option<Uuid>,
+    pub captured_by_username: Option<String>,
+    pub reason: String,
+    pub content: serde_json::Value,
+}
+
 /// A report on the target, read live from the reports table (reports are
 /// kept after the content and the reporter's account are gone).
 #[derive(Debug, Serialize, sqlx::FromRow)]
@@ -123,6 +137,8 @@ pub struct EvidenceDetail {
     pub decision_note: Option<String>,
     /// Oldest first; empty once purged.
     pub versions: Vec<EvidenceVersion>,
+    /// Empty once purged.
+    pub supplements: Vec<EvidenceSupplement>,
     pub reports: Vec<EvidenceReport>,
     pub events: Vec<EvidenceEvent>,
 }
@@ -142,6 +158,12 @@ pub struct AccessReason {
 #[derive(Debug, Deserialize)]
 pub struct HoldRequest {
     pub hold: bool,
+    pub reason: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct SupplementRequest {
+    pub kind: evidence::Supplement,
     pub reason: String,
 }
 
@@ -260,6 +282,8 @@ pub async fn open_evidence(
     })
     .collect::<Result<Vec<_>, AppError>>()?;
 
+    let supplements = fetch_supplements(&state, &mut conn, evidence_id).await?;
+
     let reports = sqlx::query_as::<_, EvidenceReport>(
         r#"
         SELECT id, reason::text, details, status::text, created_at, reporter_id
@@ -285,7 +309,63 @@ pub async fn open_evidence(
     .await
     .db_err("Database error")?;
 
-    Ok(Json(EvidenceDetail { summary, decided_by, decision_note, versions, reports, events }))
+    Ok(Json(EvidenceDetail { summary, decided_by, decision_note, versions, supplements, reports, events }))
+}
+
+type SupplementRow = (Uuid, String, DateTime<Utc>, Option<Uuid>, Option<String>, String, Vec<u8>);
+
+fn open_supplement_row(state: &AppState, row: SupplementRow) -> Result<EvidenceSupplement, AppError> {
+    let (id, kind, captured_at, captured_by, captured_by_username, reason, sealed) = row;
+    let content = evidence::open_supplement(&state.evidence, id, &sealed)?;
+    Ok(EvidenceSupplement { id, kind, captured_at, captured_by, captured_by_username, reason, content })
+}
+
+const SUPPLEMENT_COLUMNS: &str =
+    "s.id, s.kind, s.captured_at, s.captured_by, u.username, s.reason, s.sealed \
+     FROM evidence_supplements s LEFT JOIN users u ON u.id = s.captured_by";
+
+async fn fetch_supplements(
+    state: &AppState,
+    conn: &mut sqlx::PgConnection,
+    evidence_id: Uuid,
+) -> Result<Vec<EvidenceSupplement>, AppError> {
+    sqlx::query_as::<_, SupplementRow>(&format!(
+        "SELECT {SUPPLEMENT_COLUMNS} WHERE s.evidence_id = $1 ORDER BY s.captured_at, s.id"
+    ))
+    .bind(evidence_id)
+    .fetch_all(&mut *conn)
+    .await
+    .db_err("Database error")?
+    .into_iter()
+    .map(|row| open_supplement_row(state, row))
+    .collect()
+}
+
+/// POST /admin/evidence/:id/supplement (admin only) -- adds the author's
+/// email address and registration date, or a reported message's earlier
+/// messages, to this one record (see evidence::supplement). Takes a reason
+/// and is logged; returns what was added, since the admin asked to see it.
+pub async fn add_supplement(
+    State(state): State<AppState>,
+    auth: AuthUser,
+    Path(evidence_id): Path<Uuid>,
+    Json(input): Json<SupplementRequest>,
+) -> Result<Json<EvidenceSupplement>, AppError> {
+    require_admin(&state.db, &auth).await?;
+    let reason = required_reason(&input.reason)?;
+
+    let mut tx = state.db.begin().await.db_err("Database error")?;
+    let supplement_id =
+        evidence::supplement(&mut tx, &state.evidence, evidence_id, input.kind, &reason, auth.user_id).await?;
+    let row = sqlx::query_as::<_, SupplementRow>(&format!("SELECT {SUPPLEMENT_COLUMNS} WHERE s.id = $1"))
+        .bind(supplement_id)
+        .fetch_one(&mut *tx)
+        .await
+        .db_err("Database error")?;
+    tx.commit().await.db_err("Database error")?;
+
+    tracing::info!("Evidence {}: {} added by admin {}", evidence_id, input.kind.as_str(), auth.user_id);
+    Ok(Json(open_supplement_row(&state, row)?))
 }
 
 /// POST /admin/evidence/:id/files/:file_id (admin only) -- the preserved
