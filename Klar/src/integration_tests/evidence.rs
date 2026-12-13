@@ -49,14 +49,21 @@ async fn report_captures_state_and_edits_add_versions(pool: PgPool) {
     let ev = record_for(&app, post).await.expect("record opened on report");
     wait_copied(&app, &ev, 1).await;
     assert_eq!(versions(&app, &ev).await, "reported");
-    assert_eq!(
-        app.scalar(&format!("SELECT content->'post'->>'caption' FROM evidence_versions WHERE evidence_id = '{ev}'")).await.as_deref(),
-        Some("As reported")
-    );
+    let snapshot = &app.evidence_contents(&ev).await[0];
+    assert_eq!(snapshot["post"]["caption"], "As reported");
     // Only the item itself: no comments, likes or reports in the snapshot.
+    assert!(["comments", "likes", "reports"].iter().all(|key| snapshot.get(key).is_none()));
+
+    // The text at rest is encrypted too; only the author's id stays
+    // readable, for the queue and decisions on deleted content.
     assert_eq!(
-        app.scalar(&format!("SELECT content ?| array['comments','likes','reports'] FROM evidence_versions WHERE evidence_id = '{ev}'")).await.as_deref(),
-        Some("false")
+        app.scalar(&format!(
+            "SELECT content IS NULL AND substring(sealed FROM 1 FOR 4) = 'KLE1'::bytea \
+               AND position(convert_to('As reported', 'UTF8') IN sealed) = 0 AND author_id = '{}' \
+             FROM evidence_versions WHERE evidence_id = '{ev}'",
+            alice.id
+        )).await.as_deref(),
+        Some("true")
     );
 
     // Files at rest are encrypted, not images.
@@ -176,12 +183,9 @@ async fn reported_comment_keeps_context_and_survives_cascade(pool: PgPool) {
     let comment = app.comment(&alice, post, "Hateful").await;
     app.report(&bob, "comment", comment, "hate_speech").await;
     let ev = record_for(&app, comment).await.unwrap();
-    assert_eq!(
-        app.scalar(&format!(
-            "SELECT (content->'comment'->>'body') || '|' || (content->'context'->'post'->>'caption') FROM evidence_versions WHERE evidence_id = '{ev}'"
-        )).await.as_deref(),
-        Some("Hateful|Bob's post")
-    );
+    let snapshot = &app.evidence_contents(&ev).await[0];
+    assert_eq!(snapshot["comment"]["body"], "Hateful");
+    assert_eq!(snapshot["context"]["post"]["caption"], "Bob's post");
 
     app.patch(&alice, &format!("/posts/{post}/comments/{comment}"), json!({ "body": "Toned down" })).await.ok();
     assert_eq!(versions(&app, &ev).await, "reported,edited");
@@ -252,6 +256,47 @@ async fn copy_waits_for_evidence_storage_and_the_sweeper_finishes_it(pool: PgPoo
     assert!(with.media_file(&source).exists());
     crate::retention::sweep(&with.state).await;
     assert!(!with.media_file(&source).exists());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn text_without_a_key_is_sealed_by_the_sweeper(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    let without = app.with_evidence(false).await;
+    let (alice, bob, admin) = (without.register("alice").await, without.register("bob").await, without.admin().await);
+
+    let post = without.upload(&bob, "Bob's post").await;
+    let comment = without.comment(&alice, post, "Written without a key").await;
+    let report = without.report(&bob, "comment", comment, "hate_speech").await;
+    let ev = record_for(&without, comment).await.unwrap();
+    // No key: kept readable rather than lost, until one is configured.
+    assert_eq!(
+        without.scalar(&format!("SELECT sealed IS NULL AND content IS NOT NULL FROM evidence_versions WHERE evidence_id = '{ev}'")).await.as_deref(),
+        Some("true")
+    );
+
+    // With a key, the next sweep seals it and the admin view still reads it.
+    let with = app.with_evidence(true).await;
+    evidence::sweep(&with.state).await;
+    assert_eq!(
+        with.scalar(&format!(
+            "SELECT content IS NULL AND sealed IS NOT NULL AND author_id = '{}' FROM evidence_versions WHERE evidence_id = '{ev}'",
+            alice.id
+        )).await.as_deref(),
+        Some("true")
+    );
+    let detail = with.post(&admin, &format!("/admin/evidence/{ev}/open"), json!({ "reason": "review" })).await.ok().json();
+    assert_eq!(detail["versions"][0]["content"]["comment"]["body"], "Written without a key");
+
+    // A decision on the comment after its author deleted it reads the
+    // sealed copy for the decision's excerpt.
+    with.delete(&alice, &format!("/posts/{post}/comments/{comment}")).await.ok();
+    with.post(&admin, &format!("/admin/reports/{report}/remove"), json!({})).await.ok();
+    assert_eq!(
+        with.scalar(&format!(
+            "SELECT content_excerpt FROM moderation_decisions WHERE target_id = '{comment}' ORDER BY created_at DESC LIMIT 1"
+        )).await.as_deref(),
+        Some("Written without a key")
+    );
 }
 
 #[sqlx::test(migrations = "./migrations")]

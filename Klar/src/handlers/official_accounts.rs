@@ -169,7 +169,7 @@ pub async fn rename(
 
     // Like a rename in the profile settings: a profile under a
     // likely-illegal report keeps a version per edit.
-    let preserved = evidence::capture(&mut tx, "user", user_id, evidence::Cause::Edited, Some(auth.user_id)).await?;
+    let preserved = evidence::capture(&mut tx, &state.evidence, "user", user_id, evidence::Cause::Edited, Some(auth.user_id)).await?;
     tx.commit().await.db_err("Database error")?;
     evidence::finish(&state, preserved, Vec::new()).await;
 

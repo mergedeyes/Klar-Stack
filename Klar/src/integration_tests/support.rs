@@ -322,6 +322,23 @@ impl TestApp {
             .await
             .unwrap()
     }
+
+    /// The preserved content of an evidence record's versions, oldest
+    /// first, decrypted the way the admin view does it.
+    pub async fn evidence_contents(&self, evidence_id: &str) -> Vec<serde_json::Value> {
+        sqlx::query_as::<_, (Uuid, Option<Vec<u8>>, Option<serde_json::Value>)>(
+            "SELECT id, sealed, content FROM evidence_versions WHERE evidence_id = $1::uuid ORDER BY captured_at, id",
+        )
+        .bind(evidence_id)
+        .fetch_all(&self.state.db)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|(id, sealed, content)| {
+            crate::evidence::open_content(&self.state.evidence, id, sealed.as_deref(), content).unwrap()
+        })
+        .collect()
+    }
 }
 
 /// Waits (up to 5 s) for background work, e.g. the evidence copy that

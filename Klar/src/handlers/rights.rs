@@ -460,7 +460,7 @@ pub async fn accept_claim(
         return Err(AppError::conflict("The post no longer exists -- decline the claim with that reason instead"));
     }
 
-    let recorded = moderation::record_decision(&mut tx, NewDecision {
+    let recorded = moderation::record_decision(&mut tx, &state.evidence, NewDecision {
         decided_by: Some(auth.user_id),
         rights_claim_id: Some(claim_id),
         source: Source::RightsClaim,

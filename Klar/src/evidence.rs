@@ -14,10 +14,14 @@
 //! reasons (spam, impersonation, other) copy nothing.
 //!
 //! DB rows are written inside the caller's transaction (`capture`,
-//! `preserve`). Files are copied into the evidence storage zone after the
-//! commit (`finish`). An original file is never deleted while a copy of it
-//! is still pending: a failed copy, or the zone not being configured yet,
-//! leaves the original in place for the hourly sweeper to retry.
+//! `preserve`). The preserved text of each version is encrypted before it
+//! is written (evidence_crypto.rs), so it never reaches the table, its WAL
+//! or the backups in plain text; without a configured key it is stored
+//! as is and the hourly sweeper seals it once a key is set. Files are
+//! copied into the evidence storage zone after the commit (`finish`). An
+//! original file is never deleted while a copy of it is still pending: a
+//! failed copy, or the zone not being configured yet, leaves the original
+//! in place for the hourly sweeper to retry.
 //!
 //! A record is decided when the last likely-illegal report on its target
 //! is resolved (`decide`): purged at the next sweep if all were dismissed,
@@ -37,7 +41,9 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::errors::AppError;
+use crate::evidence_crypto::EvidenceCipher;
 use crate::handlers::auth::AppState;
+use crate::storage::EvidenceStorage;
 use crate::utils::{delete_media, DbResultExt};
 
 /// Report reasons that may point to a crime, so the reported content is
@@ -231,6 +237,7 @@ fn snapshot_sql(target_type: &str) -> String {
 /// right after the report insert or the edit, or right before the delete.
 pub async fn capture(
     tx: &mut PgConnection,
+    evidence: &EvidenceStorage,
     target_type: &str,
     target_id: Uuid,
     cause: Cause,
@@ -314,7 +321,7 @@ pub async fn capture(
         }
     };
     if add_version {
-        preserved.extend(add_version_row(tx, evidence_id, target_type, target_id, cause, actor_id).await?);
+        preserved.extend(add_version_row(tx, evidence, evidence_id, target_type, target_id, cause, actor_id).await?);
     }
 
     if let Cause::Deleted(trigger) = cause {
@@ -332,6 +339,7 @@ pub async fn capture(
 
 async fn add_version_row(
     tx: &mut PgConnection,
+    evidence: &EvidenceStorage,
     evidence_id: Uuid,
     target_type: &str,
     target_id: Uuid,
@@ -340,22 +348,46 @@ async fn add_version_row(
 ) -> Result<Preserved, AppError> {
     let mut preserved = Preserved::default();
 
-    let sql = format!(
-        "INSERT INTO evidence_versions (evidence_id, cause, content) \
-         SELECT $2, $3, snap.content FROM ({}) AS snap(content) RETURNING id",
-        snapshot_sql(target_type)
-    );
     // None: the target is already gone, so there's nothing to capture.
-    let Some(version_id) = sqlx::query_scalar::<_, Uuid>(&sql)
+    let Some(content) = sqlx::query_scalar::<_, serde_json::Value>(&snapshot_sql(target_type))
         .bind(target_id)
-        .bind(evidence_id)
-        .bind(cause.version_label())
         .fetch_optional(&mut *tx)
         .await
-        .db_err_ctx("Evidence: saving version failed", "Database error")?
+        .db_err_ctx("Evidence: reading the item failed", "Database error")?
     else {
         return Ok(preserved);
     };
+
+    // The id is bound into the ciphertext, so it's needed before the insert.
+    let version_id = sqlx::query_scalar::<_, Uuid>("SELECT uuid_generate_v7()")
+        .fetch_one(&mut *tx)
+        .await
+        .db_err("Database error")?;
+    let (sealed, plain) = match evidence.cipher() {
+        Some(cipher) => (Some(seal_content(cipher, version_id, &content)?), None),
+        None => {
+            tracing::error!(
+                "Evidence {}: no encryption key, version {} stored unencrypted until the sweeper seals it",
+                evidence_id, version_id
+            );
+            (None, Some(&content))
+        }
+    };
+    sqlx::query(
+        r#"
+        INSERT INTO evidence_versions (id, evidence_id, cause, content, sealed, author_id)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        "#,
+    )
+    .bind(version_id)
+    .bind(evidence_id)
+    .bind(cause.version_label())
+    .bind(plain)
+    .bind(sealed)
+    .bind(author_of(&content))
+    .execute(&mut *tx)
+    .await
+    .db_err_ctx("Evidence: saving version failed", "Database error")?;
 
     match target_type {
         "post" => {
@@ -419,11 +451,50 @@ async fn add_version_row(
     Ok(preserved)
 }
 
+/// The account behind a snapshot (`author_json`), stored outside the
+/// encrypted part so SQL can still find it once the account is gone.
+fn author_of(content: &serde_json::Value) -> Option<Uuid> {
+    content.pointer("/author/id").and_then(|id| id.as_str()).and_then(|id| id.parse().ok())
+}
+
+/// Associated data for a version's ciphertext: its row, so a sealed
+/// version copied into another row fails to decrypt.
+fn version_location(version_id: Uuid) -> String {
+    format!("evidence_versions/{version_id}")
+}
+
+fn seal_content(cipher: &EvidenceCipher, version_id: Uuid, content: &serde_json::Value) -> Result<Vec<u8>, AppError> {
+    let plain = serde_json::to_vec(content).map_err(|_| AppError::internal("Evidence: encoding the version failed"))?;
+    cipher.encrypt(&version_location(version_id), &plain)
+}
+
+/// A version's preserved content: decrypted, or as stored if it was
+/// written without a key and the sweeper hasn't sealed it yet.
+pub fn open_content(
+    evidence: &EvidenceStorage,
+    version_id: Uuid,
+    sealed: Option<&[u8]>,
+    content: Option<serde_json::Value>,
+) -> Result<serde_json::Value, AppError> {
+    match (sealed, content) {
+        (Some(sealed), _) => {
+            let cipher = evidence
+                .cipher()
+                .ok_or_else(|| AppError::internal("Evidence encryption key is not configured"))?;
+            let plain = cipher.decrypt(&version_location(version_id), sealed)?;
+            serde_json::from_slice(&plain).map_err(|_| AppError::internal("Evidence: decoding the version failed"))
+        }
+        (None, Some(content)) => Ok(content),
+        (None, None) => Err(AppError::internal("Evidence version has no content")),
+    }
+}
+
 /// Before a delete: marks (or, for older reports, creates) the evidence of
 /// everything in `scope` that has a pending likely-illegal report. Runs
 /// inside the caller's transaction, before its delete.
 pub async fn preserve(
     tx: &mut PgConnection,
+    evidence: &EvidenceStorage,
     scope: &Scope,
     trigger: Trigger,
     actor_id: Option<Uuid>,
@@ -504,16 +575,16 @@ pub async fn preserve(
 
     let cause = Cause::Deleted(trigger);
     for post_id in posts {
-        preserved.extend(capture(tx, "post", post_id, cause, actor_id).await?);
+        preserved.extend(capture(tx, evidence, "post", post_id, cause, actor_id).await?);
     }
     for comment_id in comments {
-        preserved.extend(capture(tx, "comment", comment_id, cause, actor_id).await?);
+        preserved.extend(capture(tx, evidence, "comment", comment_id, cause, actor_id).await?);
     }
     for message_id in messages {
-        preserved.extend(capture(tx, "message", message_id, cause, actor_id).await?);
+        preserved.extend(capture(tx, evidence, "message", message_id, cause, actor_id).await?);
     }
     if let Some(user_id) = user {
-        preserved.extend(capture(tx, "user", user_id, cause, actor_id).await?);
+        preserved.extend(capture(tx, evidence, "user", user_id, cause, actor_id).await?);
     }
 
     Ok(preserved)
@@ -526,6 +597,7 @@ pub async fn preserve(
 /// and the advice.
 pub async fn preserve_classified(
     tx: &mut PgConnection,
+    evidence: &EvidenceStorage,
     target_type: &str,
     target_id: Uuid,
     reason: &str,
@@ -535,7 +607,7 @@ pub async fn preserve_classified(
     if !preserves(target_type, reason) || !matches!(target_type, "post" | "comment" | "message" | "user") {
         return Ok(Preserved::default());
     }
-    let preserved = capture(tx, target_type, target_id, Cause::Removed, Some(admin_id)).await?;
+    let preserved = capture(tx, evidence, target_type, target_id, Cause::Removed, Some(admin_id)).await?;
 
     // capture() derives `reasons` from the reports; add the classified one.
     let updated = sqlx::query_scalar::<_, Uuid>(
@@ -858,6 +930,7 @@ pub fn spawn_sweeper(state: AppState) {
 pub const OVERDUE_DAYS: i32 = 30;
 
 pub(crate) async fn sweep(state: &AppState) {
+    seal_plaintext(state).await;
     retry_pending_copies(state).await;
     purge_due(state).await;
     warn_overdue(state).await;
@@ -881,6 +954,66 @@ async fn warn_overdue(state: &AppState) {
         ),
         Err(e) => tracing::error!("Evidence sweep: counting overdue records failed: {}", e),
     }
+}
+
+const SEAL_BATCH: i64 = 100;
+
+/// Encrypts versions stored in plain text: those written while no key was
+/// configured, and all from before preserved text was encrypted. Each
+/// batch commits on its own; SKIP LOCKED keeps replicas apart.
+async fn seal_plaintext(state: &AppState) {
+    let Some(cipher) = state.evidence.cipher() else {
+        return;
+    };
+    let mut sealed = 0;
+    loop {
+        match seal_batch(state, cipher).await {
+            Ok(n) => {
+                sealed += n;
+                if n < SEAL_BATCH as usize {
+                    break;
+                }
+            }
+            Err(e) => {
+                tracing::error!("Evidence sweep: sealing versions failed, retrying next sweep: {}", e.message);
+                break;
+            }
+        }
+    }
+    if sealed > 0 {
+        tracing::info!("Evidence sweep: sealed {} version(s) stored in plain text", sealed);
+    }
+}
+
+async fn seal_batch(state: &AppState, cipher: &EvidenceCipher) -> Result<usize, AppError> {
+    let mut tx = state.db.begin().await.db_err("Database error")?;
+    let rows = sqlx::query_as::<_, (Uuid, serde_json::Value)>(
+        r#"
+        SELECT id, content FROM evidence_versions
+        WHERE sealed IS NULL
+        ORDER BY captured_at
+        LIMIT $1
+        FOR UPDATE SKIP LOCKED
+        "#,
+    )
+    .bind(SEAL_BATCH)
+    .fetch_all(&mut *tx)
+    .await
+    .db_err("Database error")?;
+
+    for (version_id, content) in &rows {
+        sqlx::query(
+            "UPDATE evidence_versions SET sealed = $2, content = NULL, author_id = COALESCE(author_id, $3) WHERE id = $1",
+        )
+        .bind(version_id)
+        .bind(seal_content(cipher, *version_id, content)?)
+        .bind(author_of(content))
+        .execute(&mut *tx)
+        .await
+        .db_err("Database error")?;
+    }
+    tx.commit().await.db_err("Database error")?;
+    Ok(rows.len())
 }
 
 /// Copies files whose copy failed, then deletes originals nothing live

@@ -277,7 +277,7 @@ pub async fn create_report(
             // An automatic restriction is a decision like any other: its
             // author gets a statement of reasons (DSA Art. 17), marked as
             // automated.
-            let recorded = moderation::record_decision(&mut tx, NewDecision {
+            let recorded = moderation::record_decision(&mut tx, &state.evidence, NewDecision {
                 automated: true,
                 report_ids: vec![report.id],
                 ..NewDecision::base(&input.target_type, input.target_id, restriction, &input.reason)
@@ -297,7 +297,7 @@ pub async fn create_report(
     // reported, right away, so later edits or deletion can't destroy the
     // evidence; see evidence.rs.
     let preserved = if evidence::preserves(&input.target_type, &input.reason) {
-        evidence::capture(&mut tx, &input.target_type, input.target_id, evidence::Cause::Reported, Some(auth.user_id)).await?
+        evidence::capture(&mut tx, &state.evidence, &input.target_type, input.target_id, evidence::Cause::Reported, Some(auth.user_id)).await?
     } else {
         evidence::Preserved::default()
     };
@@ -611,7 +611,7 @@ pub async fn closed_reports(
                 END,
                 -- Deleted since: the account behind the evidence copy.
                 (SELECT u.username FROM users u WHERE u.id = (
-                    SELECT (v.content->'author'->>'id')::uuid FROM evidence_versions v
+                    SELECT v.author_id FROM evidence_versions v
                     WHERE v.evidence_id = ev.id ORDER BY v.captured_at DESC LIMIT 1))
             ) AS target_username,
             u_reporter.username AS reporter_username,
@@ -695,7 +695,7 @@ pub async fn get_reports(
         LEFT JOIN users u_message ON u_message.id = m.sender_id
         LEFT JOIN LATERAL (
             SELECT e.id, e.content_deleted_at,
-                   (SELECT (v.content->'author'->>'id')::uuid FROM evidence_versions v
+                   (SELECT v.author_id FROM evidence_versions v
                     WHERE v.evidence_id = e.id ORDER BY v.captured_at DESC LIMIT 1) AS author_id
             FROM evidence_records e
             WHERE e.target_type = r.target_type AND e.target_id = r.target_id AND e.purged_at IS NULL
@@ -998,7 +998,7 @@ pub async fn remove_reported_content(
     let decided_reason = classified.map(|v| v.reason.to_string()).unwrap_or_else(|| group.reasons[0].clone());
     let source = moderation::source_of_reports(&mut tx, &group.ids).await?;
 
-    let recorded = moderation::record_decision(&mut tx, NewDecision {
+    let recorded = moderation::record_decision(&mut tx, &state.evidence, NewDecision {
         decided_by: Some(auth.user_id),
         report_ids: group.ids.clone(),
         source,
@@ -1024,7 +1024,7 @@ pub async fn remove_reported_content(
     let mut preserved = evidence::Preserved::default();
     if let Some(v) = classified {
         preserved.extend(
-            evidence::preserve_classified(&mut tx, &group.target_type, group.target_id, v.reason, v.authority_report.as_db(), auth.user_id)
+            evidence::preserve_classified(&mut tx, &state.evidence, &group.target_type, group.target_id, v.reason, v.authority_report.as_db(), auth.user_id)
                 .await?,
         );
         if v.authority_report == AuthorityReport::Required {
@@ -1189,7 +1189,7 @@ pub async fn create_case(
     })?;
 
     let preserved = if evidence::preserves(&input.target_type, &input.reason) {
-        evidence::capture(&mut tx, &input.target_type, input.target_id, evidence::Cause::Reported, Some(auth.user_id)).await?
+        evidence::capture(&mut tx, &state.evidence, &input.target_type, input.target_id, evidence::Cause::Reported, Some(auth.user_id)).await?
     } else {
         evidence::Preserved::default()
     };

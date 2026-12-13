@@ -390,7 +390,7 @@ pub async fn update_profile(
     })?;
 
     // A profile under a likely-illegal report keeps a version per edit.
-    let preserved = evidence::capture(&mut tx, "user", auth.user_id, evidence::Cause::Edited, Some(auth.user_id)).await?;
+    let preserved = evidence::capture(&mut tx, &state.evidence, "user", auth.user_id, evidence::Cause::Edited, Some(auth.user_id)).await?;
     tx.commit().await.db_err_ctx("Failed to commit transaction", "Database error")?;
     evidence::finish(&state, preserved, Vec::new()).await;
 
@@ -527,7 +527,7 @@ pub async fn upload_avatar(
 
     // A profile under a likely-illegal report keeps the new picture as a
     // version; the old one was captured when it was reported.
-    let preserved = evidence::capture(&mut tx, "user", auth.user_id, evidence::Cause::Edited, Some(auth.user_id)).await?;
+    let preserved = evidence::capture(&mut tx, &state.evidence, "user", auth.user_id, evidence::Cause::Edited, Some(auth.user_id)).await?;
     tx.commit().await.db_err_ctx("Failed to commit transaction", "Database error")?;
 
     // The old file goes only after the new one is in place, and stays while
@@ -559,7 +559,7 @@ pub async fn delete_avatar(
         .db_err("Failed to remove avatar")?;
     // A profile under a likely-illegal report keeps the change as a
     // version; the picture itself was captured when it was reported.
-    let preserved = evidence::capture(&mut tx, "user", auth.user_id, evidence::Cause::Edited, Some(auth.user_id)).await?;
+    let preserved = evidence::capture(&mut tx, &state.evidence, "user", auth.user_id, evidence::Cause::Edited, Some(auth.user_id)).await?;
     tx.commit().await.db_err_ctx("Failed to commit transaction", "Database error")?;
 
     let old_key = old_avatar.map(|url| url.strip_prefix("/media/").unwrap_or(&url).to_string());
@@ -748,7 +748,7 @@ pub async fn delete_user(state: &AppState, user_id: Uuid, by: Deletion) -> Resul
         .db_err_ctx("Failed to list reported messages", "Failed to delete account")?,
         user: Some(user_id),
     };
-    let preserved = evidence::preserve(&mut tx, &scope, evidence::Trigger::AccountDeletion, actor).await?;
+    let preserved = evidence::preserve(&mut tx, &state.evidence, &scope, evidence::Trigger::AccountDeletion, actor).await?;
 
     // Reports on what goes with the account that preserved nothing have
     // nothing left to decide; their reporters learn it's gone. That

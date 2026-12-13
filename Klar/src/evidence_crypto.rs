@@ -1,9 +1,11 @@
-//! Encryption of evidence files at rest.
+//! Encryption of evidence at rest.
 //!
 //! Every file written to the evidence storage zone (storage.rs,
-//! EvidenceStorage) is encrypted with AES-256-GCM before upload and
-//! decrypted when an admin views it. A leaked zone password, a copy of the
-//! bucket, or someone browsing it at the provider then yields nothing
+//! EvidenceStorage) is encrypted with AES-256-GCM before upload, and so is
+//! the preserved text of every evidence version before it is written to the
+//! database (evidence.rs). Both are decrypted only when an admin views
+//! them. A leaked zone password, a copy of the bucket or of a database
+//! backup, or someone browsing either at the provider then yields nothing
 //! readable. The key only exists in the backend's environment (and the
 //! operator's password manager), never in the database or its backups.
 //!
@@ -13,12 +15,12 @@
 //! preserved file unreadable, so it must be kept somewhere safe besides the
 //! deployment.
 //!
-//! File format: "KLE1" | key fingerprint (8 bytes) | nonce (12 bytes) |
-//! ciphertext + tag. The fingerprint says which key a file needs, so a
+//! Format: "KLE1" | key fingerprint (8 bytes) | nonce (12 bytes) |
+//! ciphertext + tag. The fingerprint says which key the data needs, so a
 //! wrong or rotated key fails with a clear error instead of a generic
-//! authentication failure. The storage key is the associated data: a file
-//! moved to another key within the zone fails to decrypt, so files can't be
-//! swapped between records unnoticed.
+//! authentication failure. Where the data lives is the associated data (a
+//! file's storage key, a version's row id): data moved to another place
+//! fails to decrypt, so it can't be swapped between records unnoticed.
 
 use ring::aead::{Aad, LessSafeKey, Nonce, UnboundKey, AES_256_GCM, NONCE_LEN};
 use ring::rand::{SecureRandom, SystemRandom};
@@ -77,7 +79,7 @@ impl EvidenceCipher {
         hex::encode(self.fingerprint)
     }
 
-    pub fn encrypt(&self, storage_key: &str, plaintext: &[u8]) -> Result<Vec<u8>, AppError> {
+    pub fn encrypt(&self, location: &str, plaintext: &[u8]) -> Result<Vec<u8>, AppError> {
         let mut nonce = [0u8; NONCE_LEN];
         SystemRandom::new()
             .fill(&mut nonce)
@@ -90,26 +92,26 @@ impl EvidenceCipher {
 
         let mut body = plaintext.to_vec();
         self.key
-            .seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::from(storage_key.as_bytes()), &mut body)
+            .seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::from(location.as_bytes()), &mut body)
             .map_err(|_| AppError::internal("Encryption failed"))?;
         out.extend_from_slice(&body);
         Ok(out)
     }
 
-    pub fn decrypt(&self, storage_key: &str, data: &[u8]) -> Result<Vec<u8>, AppError> {
+    pub fn decrypt(&self, location: &str, data: &[u8]) -> Result<Vec<u8>, AppError> {
         if data.len() < HEADER_LEN || &data[..MAGIC.len()] != MAGIC {
-            // Every file is written encrypted; anything else wasn't written
+            // Everything is written encrypted; anything else wasn't written
             // by us and is refused rather than served.
-            tracing::error!("Evidence file {} is not in the encrypted format", storage_key);
-            return Err(AppError::internal("Evidence file is not encrypted"));
+            tracing::error!("Evidence {} is not in the encrypted format", location);
+            return Err(AppError::internal("Evidence is not encrypted"));
         }
         let fingerprint = &data[MAGIC.len()..MAGIC.len() + FINGERPRINT_LEN];
         if fingerprint != self.fingerprint {
             tracing::error!(
-                "Evidence file {} was encrypted with key {}, configured key is {}",
-                storage_key, hex::encode(fingerprint), self.fingerprint_hex()
+                "Evidence {} was encrypted with key {}, configured key is {}",
+                location, hex::encode(fingerprint), self.fingerprint_hex()
             );
-            return Err(AppError::internal("Evidence file was encrypted with a different key"));
+            return Err(AppError::internal("Evidence was encrypted with a different key"));
         }
 
         let mut nonce = [0u8; NONCE_LEN];
@@ -117,10 +119,10 @@ impl EvidenceCipher {
         let mut body = data[HEADER_LEN..].to_vec();
         let plaintext = self
             .key
-            .open_in_place(Nonce::assume_unique_for_key(nonce), Aad::from(storage_key.as_bytes()), &mut body)
+            .open_in_place(Nonce::assume_unique_for_key(nonce), Aad::from(location.as_bytes()), &mut body)
             .map_err(|_| {
-                tracing::error!("Evidence file {} failed authentication (tampered or moved)", storage_key);
-                AppError::internal("Evidence file failed integrity check")
+                tracing::error!("Evidence {} failed authentication (tampered or moved)", location);
+                AppError::internal("Evidence failed integrity check")
             })?;
         Ok(plaintext.to_vec())
     }

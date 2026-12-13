@@ -26,9 +26,11 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::errors::AppError;
+use crate::evidence;
 use crate::handlers::auth::AppState;
 use crate::handlers::notifications::{publish_notification, NotificationEvent, NotificationResponse};
 use crate::standing::{self, Classification, Measure, NewStrike};
+use crate::storage::EvidenceStorage;
 use crate::utils::DbResultExt;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -446,7 +448,12 @@ struct DecidedContent {
     gone: bool,
 }
 
-async fn decided_content(tx: &mut PgConnection, target_type: &str, target_id: Uuid) -> Result<Option<DecidedContent>, AppError> {
+async fn decided_content(
+    tx: &mut PgConnection,
+    evidence: &EvidenceStorage,
+    target_type: &str,
+    target_id: Uuid,
+) -> Result<Option<DecidedContent>, AppError> {
     let sql = match target_type {
         "post" => "SELECT user_id, caption FROM posts WHERE id = $1",
         "comment" => "SELECT user_id, body FROM comments WHERE id = $1",
@@ -465,10 +472,9 @@ async fn decided_content(tx: &mut PgConnection, target_type: &str, target_id: Uu
 
     // Deleted before anyone decided: a report for a likely-illegal reason
     // preserved it (evidence.rs), so deleting doesn't escape the decision.
-    let preserved = sqlx::query_as::<_, (Option<String>, Option<String>)>(
+    let preserved = sqlx::query_as::<_, (Uuid, Option<Uuid>, Option<Vec<u8>>, Option<serde_json::Value>)>(
         r#"
-        SELECT v.content->'author'->>'id',
-               COALESCE(v.content->'post'->>'caption', v.content->'comment'->>'body', v.content->'message'->>'body')
+        SELECT v.id, v.author_id, v.sealed, v.content
         FROM evidence_versions v JOIN evidence_records e ON e.id = v.evidence_id
         WHERE e.target_type = $1::report_target_type AND e.target_id = $2 AND e.purged_at IS NULL
         ORDER BY v.captured_at DESC, v.id DESC LIMIT 1
@@ -479,11 +485,11 @@ async fn decided_content(tx: &mut PgConnection, target_type: &str, target_id: Uu
     .fetch_optional(&mut *tx)
     .await
     .db_err("Database error")?;
-    let Some((author, text)) = preserved else {
+    let Some((version_id, author, sealed, content)) = preserved else {
         return Ok(None);
     };
     // The author may have deleted their whole account.
-    let author_id = match author.and_then(|a| a.parse::<Uuid>().ok()) {
+    let author_id = match author {
         Some(id) => sqlx::query_scalar::<_, Uuid>("SELECT id FROM users WHERE id = $1")
             .bind(id)
             .fetch_optional(&mut *tx)
@@ -493,7 +499,22 @@ async fn decided_content(tx: &mut PgConnection, target_type: &str, target_id: Uu
     };
     // A deleted account's profile text isn't kept in the record of the
     // decision; the evidence copy has it.
-    let text = if target_type == "user" { None } else { text };
+    let text = if target_type == "user" {
+        None
+    } else {
+        match evidence::open_content(evidence, version_id, sealed.as_deref(), content) {
+            Ok(content) => ["/post/caption", "/comment/body", "/message/body"]
+                .iter()
+                .find_map(|field| content.pointer(field).and_then(|v| v.as_str()).map(str::to_string)),
+            // The decision still stands on the preserved copy, which an
+            // admin can open once the key is back; only its excerpt is
+            // missing.
+            Err(e) => {
+                tracing::error!("Decision on deleted {} {}: preserved text unreadable: {}", target_type, target_id, e.message);
+                None
+            }
+        }
+    };
     Ok(Some(DecidedContent { author_id, text, gone: true }))
 }
 
@@ -504,10 +525,14 @@ async fn decided_content(tx: &mut PgConnection, target_type: &str, target_id: Uu
 /// a pending objection to one of those is closed, since the removal can be
 /// objected to itself. The caller applies the restriction with
 /// `refresh_status` (posts, comments) or by deleting or changing the item.
-pub async fn record_decision(tx: &mut PgConnection, d: NewDecision<'_>) -> Result<Recorded, AppError> {
+pub async fn record_decision(
+    tx: &mut PgConnection,
+    evidence: &EvidenceStorage,
+    d: NewDecision<'_>,
+) -> Result<Recorded, AppError> {
     let mut pending = PendingNotices::default();
 
-    let Some(content) = decided_content(tx, d.target_type, d.target_id).await? else {
+    let Some(content) = decided_content(tx, evidence, d.target_type, d.target_id).await? else {
         return Ok(Recorded { decision_id: None, content_gone: true, notices: pending });
     };
 

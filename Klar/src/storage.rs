@@ -137,12 +137,17 @@ impl Storage {
 // EVIDENCE_LOCAL_STORAGE_DIR, default "./evidence", and falls back to a
 // fixed development key when EVIDENCE_ENCRYPTION_KEY isn't set.
 //
+// The same key seals the preserved text in the database
+// (evidence.rs), so it is loaded even when the zone itself isn't set up.
+//
 // When it isn't configured (including a missing or invalid key), nothing
 // breaks: preserved files stay at their original key and the evidence
-// sweeper copies them once it is.
+// sweeper copies them once it is; without a key, preserved text is stored
+// unencrypted and the sweeper seals it once a key is set.
 #[derive(Clone)]
 pub struct EvidenceStorage {
-    backend: Option<(Backend, EvidenceCipher)>,
+    backend: Option<Backend>,
+    cipher: Option<EvidenceCipher>,
 }
 
 /// Only for STORAGE_PROVIDER=local, so development works without setup.
@@ -155,12 +160,8 @@ impl EvidenceStorage {
     #[cfg(all(test, feature = "integration-tests"))]
     pub fn local_for_tests(root: Option<&str>) -> Self {
         Self {
-            backend: root.map(|root| {
-                (
-                    Backend::Local(LocalStorage::at(root, "")),
-                    EvidenceCipher::from_secret("integration-test-evidence-key-0123456789").unwrap(),
-                )
-            }),
+            backend: root.map(|root| Backend::Local(LocalStorage::at(root, ""))),
+            cipher: root.map(|_| EvidenceCipher::from_secret("integration-test-evidence-key-0123456789").unwrap()),
         }
     }
 
@@ -203,45 +204,54 @@ impl EvidenceStorage {
             }
         };
 
-        let cipher = match (&backend, secret) {
-            (None, _) => None,
-            (Some(_), Some(secret)) => match EvidenceCipher::from_secret(&secret) {
+        let cipher = match secret {
+            Some(secret) => match EvidenceCipher::from_secret(&secret) {
                 Ok(cipher) => Some(cipher),
                 Err(e) => {
-                    tracing::error!("{}; evidence storage disabled", e);
+                    tracing::error!("{}; evidence encryption disabled", e);
                     None
                 }
             },
-            (Some(Backend::Local(_)), None) => {
+            None if provider == "local" => {
                 tracing::warn!("EVIDENCE_ENCRYPTION_KEY not set; using the fixed local development key");
                 EvidenceCipher::from_secret(DEV_EVIDENCE_KEY).ok()
             }
-            (Some(_), None) => {
+            None => {
                 tracing::error!(
-                    "EVIDENCE_ENCRYPTION_KEY is not set: evidence storage disabled until it is \
-                     (reported content keeps its original files meanwhile)"
+                    "EVIDENCE_ENCRYPTION_KEY is not set: evidence files stay at their original key and \
+                     preserved text is stored unencrypted until it is; the sweeper catches up afterwards"
                 );
                 None
             }
         };
 
-        let backend = match (backend, cipher) {
-            (Some(backend), Some(cipher)) => {
-                tracing::info!("Evidence storage ready (encryption key {})", cipher.fingerprint_hex());
-                Some((backend, cipher))
+        match (&backend, &cipher) {
+            (Some(_), Some(cipher)) => tracing::info!("Evidence storage ready (encryption key {})", cipher.fingerprint_hex()),
+            (None, Some(cipher)) => {
+                tracing::info!("Evidence encryption key {} loaded; evidence storage zone not configured", cipher.fingerprint_hex())
             }
-            _ => None,
-        };
+            _ => {}
+        }
 
-        Self { backend }
+        Self { backend, cipher }
     }
 
+    /// Whether files can be copied: a storage zone and a key.
     pub fn is_configured(&self) -> bool {
-        self.backend.is_some()
+        self.backend.is_some() && self.cipher.is_some()
     }
 
-    fn backend(&self) -> Result<&(Backend, EvidenceCipher), AppError> {
-        self.backend.as_ref().ok_or_else(|| AppError::internal("Evidence storage is not configured"))
+    /// The key for preserved text in the database; None without a valid
+    /// EVIDENCE_ENCRYPTION_KEY.
+    pub fn cipher(&self) -> Option<&EvidenceCipher> {
+        self.cipher.as_ref()
+    }
+
+    fn backend(&self) -> Result<(&Backend, &EvidenceCipher), AppError> {
+        match (&self.backend, &self.cipher) {
+            (Some(backend), Some(cipher)) => Ok((backend, cipher)),
+            _ => Err(AppError::internal("Evidence storage is not configured")),
+        }
     }
 
     /// Encrypts, then uploads. The storage key is bound into the
@@ -268,7 +278,7 @@ impl EvidenceStorage {
     }
 
     pub async fn delete(&self, key: &str) -> Result<(), AppError> {
-        match &self.backend()?.0 {
+        match self.backend()?.0 {
             Backend::S3(s) => s.delete(key).await,
             Backend::Bunny(b) => b.delete(key).await,
             Backend::Local(l) => l.delete(key).await,

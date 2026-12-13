@@ -328,7 +328,7 @@ pub async fn edit_message(
 
     // A reported message keeps a version per edit, so editing can't
     // rewrite what was reported (evidence.rs).
-    let preserved = evidence::capture(&mut tx, "message", message_id, evidence::Cause::Edited, Some(auth.user_id)).await?;
+    let preserved = evidence::capture(&mut tx, &state.evidence, "message", message_id, evidence::Cause::Edited, Some(auth.user_id)).await?;
     let other = other_participant(&mut tx, message_id, auth.user_id).await?;
     tx.commit().await.db_err_ctx("Failed to commit transaction", "Database error")?;
     evidence::finish(&state, preserved, Vec::new()).await;
@@ -357,7 +357,7 @@ pub async fn delete_message(
     // A reported message is preserved before it goes: deleting it for both
     // sides mustn't erase what the other person reported (evidence.rs).
     let scope = evidence::Scope { messages: vec![message_id], ..Default::default() };
-    let preserved = evidence::preserve(&mut tx, &scope, evidence::Trigger::UserDeletion, Some(auth.user_id)).await?;
+    let preserved = evidence::preserve(&mut tx, &state.evidence, &scope, evidence::Trigger::UserDeletion, Some(auth.user_id)).await?;
     let other = other_participant(&mut tx, message_id, auth.user_id).await?;
 
     sqlx::query("DELETE FROM messages WHERE id = $1")
