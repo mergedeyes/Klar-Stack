@@ -434,7 +434,7 @@ pub async fn request_evidence(
     log_event(&mut tx, claim_id, Some(auth.user_id), "evidence_requested", Some(message)).await?;
     tx.commit().await.db_err("Database error")?;
 
-    email_claimant(&state, email, claim_id, "Rueckfrage zu deiner Rechte-Meldung bei Klar", message.to_string());
+    email_claimant(&state, email, claim_id, "Rückfrage zu deiner Rechte-Meldung bei Klar", message.to_string());
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -496,8 +496,8 @@ pub async fn accept_claim(
         email,
         claim_id,
         "Deine Rechte-Meldung bei Klar wurde angenommen",
-        "Wir haben deine Meldung geprueft und den Beitrag ausgeblendet. Die Person, die ihn veroeffentlicht hat, \
-         wurde informiert und kann widersprechen; ueber das Ergebnis informieren wir dich."
+        "Wir haben deine Meldung geprüft und den Beitrag ausgeblendet. Die Person, die ihn veröffentlicht hat, \
+         wurde informiert und kann widersprechen; über das Ergebnis informieren wir dich."
             .to_string(),
     );
     // Hiding only stops the API handing out links; moving the files ends
@@ -574,7 +574,7 @@ pub async fn mark_restored(
         let status = if visible {
             "Der Beitrag ist wieder sichtbar."
         } else {
-            "Die Einschraenkung aufgrund deiner Meldung ist aufgehoben."
+            "Die Einschränkung aufgrund deiner Meldung ist aufgehoben."
         };
         email_claimant(
             state,
@@ -582,7 +582,7 @@ pub async fn mark_restored(
             claim_id,
             "Update zu deiner Rechte-Meldung bei Klar",
             format!(
-                "Die Person, die den Beitrag veroeffentlicht hat, hat erfolgreich widersprochen. {} Dir stehen \
+                "Die Person, die den Beitrag veröffentlicht hat, hat erfolgreich widersprochen. {} Dir stehen \
                  weiterhin der Rechtsweg und die aussergerichtliche Streitbeilegung offen.",
                 status
             ),

@@ -341,18 +341,18 @@ impl EmailService {
         let text = format!(
             "Moderationsentscheidung zu deinem Inhalt\n\n\
              Wir haben eine Entscheidung zu einem deiner Inhalte bei Klar getroffen. \
-             Die Begruendung und wie du widersprechen kannst, findest du hier:\n\n\
+             Die Begründung und wie du widersprechen kannst, findest du hier:\n\n\
              {}\n\n\
-             Du musst dafuer angemeldet sein.",
+             Du musst dafür angemeldet sein.",
             url
         );
 
         let html = render_html_email(
             "Eine Moderationsentscheidung zu deinem Inhalt bei Klar",
-            "Wir haben eine Entscheidung zu einem deiner Inhalte bei Klar getroffen. Die Begruendung und wie du widersprechen kannst, findest du unter dem folgenden Link.",
-            "Begruendung ansehen",
+            "Wir haben eine Entscheidung zu einem deiner Inhalte bei Klar getroffen. Die Begründung und wie du widersprechen kannst, findest du unter dem folgenden Link.",
+            "Begründung ansehen",
             &url,
-            "Du musst dafuer bei Klar angemeldet sein.",
+            "Du musst dafür bei Klar angemeldet sein.",
         );
 
         self.send(to_email, "Moderationsentscheidung zu deinem Inhalt bei Klar", &text, &html).await
@@ -380,7 +380,7 @@ impl EmailService {
         let url = format!("{}/notices/status/{}#{}", self.base_url, notice_id, token);
         let text = format!(
             "Deine Meldung ist bei Klar eingegangen\n\n\
-             Wir pruefen den gemeldeten Inhalt und informieren dich per E-Mail ueber unsere Entscheidung. \
+             Wir prüfen den gemeldeten Inhalt und informieren dich per E-Mail über unsere Entscheidung. \
              Den Stand kannst du jederzeit hier ansehen:\n\n{}\n\n\
              Bewahre diesen Link auf und gib ihn nicht weiter -- er ist dein Zugang zu dieser Meldung.",
             url
@@ -513,12 +513,12 @@ impl EmailService {
         let url = format!("{}/moderation/decisions/{}", self.base_url, decision_id);
 
         let text = format!(
-            "Dein Klar-Konto wird am {} geloescht\n\n\
-             Dein Konto ist dauerhaft gesperrt. Nach Ablauf der Widerspruchsfrist loeschen wir es am {} \
+            "Dein Klar-Konto wird am {} gelöscht\n\n\
+             Dein Konto ist dauerhaft gesperrt. Nach Ablauf der Widerspruchsfrist löschen wir es am {} \
              mit allen Inhalten. Bis dahin kannst du in den Einstellungen deine Daten exportieren oder \
              der Entscheidung widersprechen:\n\n\
              {}\n\n\
-             Du musst dafuer angemeldet sein.",
+             Du musst dafür angemeldet sein.",
             deletion_on, deletion_on, url
         );
 
@@ -530,10 +530,10 @@ impl EmailService {
             ),
             "Entscheidung ansehen",
             &url,
-            "Du musst dafuer bei Klar angemeldet sein.",
+            "Du musst dafür bei Klar angemeldet sein.",
         );
 
-        self.send(to_email, "Dein Klar-Konto wird bald geloescht", &text, &html).await
+        self.send(to_email, "Dein Klar-Konto wird bald gelöscht", &text, &html).await
     }
 
     /// Confirm receipt of a rights claim (DSA Art. 16(4)) with the private
@@ -544,7 +544,7 @@ impl EmailService {
 
         let text = format!(
             "Deine Rechte-Meldung ist bei Klar eingegangen\n\n\
-             Wir pruefen deine Meldung und informieren dich per E-Mail ueber das Ergebnis. \
+             Wir prüfen deine Meldung und informieren dich per E-Mail über das Ergebnis. \
              Den Stand kannst du jederzeit hier ansehen:\n\n\
              {}\n\n\
              Bewahre diesen Link auf und gib ihn nicht weiter -- er ist dein Zugang zu dieser Meldung.",
@@ -552,7 +552,7 @@ impl EmailService {
         );
         let html = render_html_email(
             "Deine Rechte-Meldung ist bei Klar eingegangen",
-            "Wir pruefen deine Meldung und informieren dich per E-Mail ueber das Ergebnis. Den Stand kannst du jederzeit ueber den folgenden Link ansehen.",
+            "Wir prüfen deine Meldung und informieren dich per E-Mail über das Ergebnis. Den Stand kannst du jederzeit über den folgenden Link ansehen.",
             "Stand ansehen",
             &url,
             "Bewahre diesen Link auf und gib ihn nicht weiter -- er ist dein Zugang zu dieser Meldung.",
@@ -573,7 +573,7 @@ impl EmailService {
         let url = format!("{}/rights/status/{}", self.base_url, claim_id);
         let text = format!(
             "{}\n\n{}\n\n\
-             Antworten oder den Stand ansehen kannst du ueber den Link aus deiner Bestaetigungs-E-Mail.",
+             Antworten oder den Stand ansehen kannst du über den Link aus deiner Bestätigungs-E-Mail.",
             subject, message
         );
         let escaped = message.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
@@ -582,7 +582,7 @@ impl EmailService {
             &escaped,
             "Zur Meldung",
             &url,
-            "Antworten oder den Stand ansehen kannst du ueber den Link aus deiner Bestaetigungs-E-Mail.",
+            "Antworten oder den Stand ansehen kannst du über den Link aus deiner Bestätigungs-E-Mail.",
         );
         self.send(to_email, subject, &text, &html).await
     }
